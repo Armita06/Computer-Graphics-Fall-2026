@@ -7,14 +7,39 @@
 
 namespace team10 {
 
+using citylab::PlotInfo;
+namespace shapes = citylab::shapes;
+
 namespace {
 
 constexpr float kPi = 3.14159265359f;
 constexpr float kGroundY = 0.01f;
 constexpr float kDirtRoadY = 0.02f;
 constexpr float kDirtRoadWidth = 7.0f;
-constexpr float kRoadHalfW = kDirtRoadWidth * 0.3;  
+constexpr float kRoadHalfW = kDirtRoadWidth * 0.5f;  // 3.5 m
 constexpr int kPebbleCount = 4000;
+
+struct RgbColor {
+    float r;
+    float g;
+    float b;
+};
+
+constexpr RgbColor kPebblePalette[4] = {
+    {0.46f, 0.34f, 0.22f},
+    {0.52f, 0.48f, 0.42f},
+    {0.38f, 0.29f, 0.20f},
+    {0.64f, 0.56f, 0.44f},
+};
+
+float hash01(uint32_t seed) {
+    seed ^= seed >> 16;
+    seed *= 0x7feb352dU;
+    seed ^= seed >> 15;
+    seed *= 0x846ca68bU;
+    seed ^= seed >> 16;
+    return static_cast<float>(seed & 0x00FFFFFFU) / static_cast<float>(0x01000000U);
+}
 
 struct Color3 {
     float r;
@@ -22,8 +47,6 @@ struct Color3 {
     float b;
 };
 
-constexpr Color3 kGrassColor{0.20f, 0.46f, 0.18f};
-constexpr Color3 kDirtColor{0.52f, 0.40f, 0.27f};
 constexpr Color3 kStonePathColor{0.62f, 0.60f, 0.56f};
 
 // Cafe 1 (Front-left treehouse + lower glass room)
@@ -201,32 +224,6 @@ void drawCone(float cx, float bottomY, float cz, float radius, float height, int
     glEnd();
 }
 
-void drawSphere(float cx, float cy, float cz, float radius, int slices, int stacks, Color3 c) {
-    glColor3f(c.r, c.g, c.b);
-    for (int i = 0; i < stacks; ++i) {
-        float phi0 = -0.5f * kPi + kPi * static_cast<float>(i) / stacks;
-        float phi1 = -0.5f * kPi + kPi * static_cast<float>(i + 1) / stacks;
-        float y0 = std::sin(phi0);
-        float r0 = std::cos(phi0);
-        float y1 = std::sin(phi1);
-        float r1 = std::cos(phi1);
-
-        glBegin(GL_QUAD_STRIP);
-        for (int j = 0; j <= slices; ++j) {
-            float theta = 2.0f * kPi * static_cast<float>(j) / slices;
-            float ct = std::cos(theta);
-            float st = std::sin(theta);
-
-            glNormal3f(r1 * ct, y1, r1 * st);
-            glVertex3f(cx + radius * r1 * ct, cy + radius * y1, cz + radius * r1 * st);
-
-            glNormal3f(r0 * ct, y0, r0 * st);
-            glVertex3f(cx + radius * r0 * ct, cy + radius * y0, cz + radius * r0 * st);
-        }
-        glEnd();
-    }
-}
-
 uint16_t glyph3x5(char ch) {
     switch (ch) {
         case 'b': return 0b100100111101111;
@@ -352,7 +349,7 @@ void drawFlowerCluster(float x, float z, uint32_t& rng) {
 class MyZone final : public citylab::Zone {
 public:
     ~MyZone() override {
-        if (opaqueList_ != 0) glDeleteLists(opaqueList_, 1);
+        if (scenery_ != 0) glDeleteLists(scenery_, 1);
         if (glassList_ != 0) glDeleteLists(glassList_, 1);
     }
 
@@ -362,15 +359,17 @@ public:
         halfD_ = plot.depth * 0.5f;
 
         colliders_.clear();
+        leftProps_.clear();
+        generateLeftSideProps();
         registerColliders();
 
         for (const auto& box : colliders_) {
             ctx.addCollider(box.min, box.max);
         }
 
-        opaqueList_ = glGenLists(1);
-        glNewList(opaqueList_, GL_COMPILE);
-        buildOpaqueScene();
+        scenery_ = glGenLists(1);
+        glNewList(scenery_, GL_COMPILE);
+        buildOpaqueScene(plot);
         glEndList();
 
         glassList_ = glGenLists(1);
@@ -392,7 +391,7 @@ public:
 
     void draw(const citylab::Context& ctx) const override {
         (void)ctx;
-        if (opaqueList_ != 0) glCallList(opaqueList_);
+        if (scenery_ != 0) glCallList(scenery_);
 
         drawAnimatedDoor(-22.5f, 0.03f, 30.0f, 2.35f, 2.55f, kCrimson);
         drawAnimatedDoor(-22.5f, 3.23f, 30.0f, 2.35f, 2.65f, kCrimson);
@@ -425,13 +424,70 @@ private:
         glm::vec3 max;
     };
 
+    enum class PropKind { Bench, TableSet, PineTree, CypressTree, Flower };
+
+    struct LeftProp {
+        PropKind kind;
+        float x;
+        float z;
+        float param;
+        bool flag;
+    };
+
     float halfW_ = 40.0f;
     float halfD_ = 50.0f;
-    GLuint opaqueList_ = 0;
+    GLuint scenery_ = 0;
     GLuint glassList_ = 0;
     bool doorsOpen_ = false;
     float doorAngle_ = 0.0f;
     std::vector<AABB> colliders_;
+    std::vector<LeftProp> leftProps_;
+
+    void drawSmallPebbles(const PlotInfo& plot) const {
+        const float maxOffsetX = kDirtRoadWidth * 0.5f - 0.35f;
+        const float halfDepth = plot.depth * 0.5f - 1.5f;
+
+        for (int i = 0; i < kPebbleCount; ++i) {
+            const uint32_t base = static_cast<uint32_t>(i) * 747796405U + 2891336453U;
+            const float rx = hash01(base + 1U);
+            const float rz = hash01(base + 2U);
+            const float rs = hash01(base + 3U);
+            const float ry = hash01(base + 4U);
+
+            const float px = (rx * 2.0f - 1.0f) * maxOffsetX;
+            const float pz = (rz * 2.0f - 1.0f) * halfDepth;
+
+            const float radius = 0.08f + rs * 0.12f;
+            const float flattenY = 0.25f + ry * 0.20f;
+            const float yawDeg = hash01(base + 5U) * 360.0f;
+
+            const RgbColor& col = kPebblePalette[i % 4];
+            glColor3f(col.r, col.g, col.b);
+
+            glPushMatrix();
+            glTranslatef(px, kDirtRoadY + radius * flattenY * 0.45f, pz);
+            glRotatef(yawDeg, 0.0f, 1.0f, 0.0f);
+            glScalef(1.15f, flattenY, 0.85f);
+            shapes::sphere(radius, 6, 4);
+            glPopMatrix();
+        }
+    }
+
+    void drawGroundAndRoad(const PlotInfo& plot) const {
+        glColor3f(0.14f, 0.30f, 0.10f);
+        glPushMatrix();
+        glTranslatef(0.0f, kGroundY, 0.0f);
+        shapes::plane(plot.width, plot.depth);
+        glPopMatrix();
+
+        glColor3f(0.34f, 0.30f, 0.27f);
+        glPushMatrix();
+        glTranslatef(0.0f, kDirtRoadY, 0.0f);
+        shapes::plane(kDirtRoadWidth, plot.depth);
+        glPopMatrix();
+
+        drawSmallPebbles(plot);
+    }
 
     void addBoxCollider(float cx, float minY, float cz, float sx, float sy, float sz) {
         colliders_.push_back({
@@ -450,6 +506,58 @@ private:
         glPopMatrix();
     }
 
+    bool isClearForLeftProp(float x, float z, float margin) const {
+        if (x > -kRoadHalfW - margin || x < -halfW_ + margin) return false;
+        if (z < -halfD_ + margin || z > halfD_ - margin) return false;
+        if (x > -39.0f && x < -11.0f && z > 14.5f && z < 45.5f) return false;
+        if (z > 28.0f && z < 32.0f) return false;
+        if (x > -39.0f && x < -13.5f && z > -45.5f && z < -14.5f) return false;
+        if (z > -32.0f && z < -28.0f) return false;
+        if (x > -17.0f && x < -8.0f && z > -6.8f && z < 6.5f) return false;
+        return true;
+    }
+
+    void generateLeftSideProps() {
+        const float cafe1Trees[][3] = {
+            {-18.0f, 20.5f, 1.35f}, {-14.5f, 24.5f, 1.25f}, {-18.5f, 41.5f, 1.40f}, {-11.5f, 41.0f, 1.30f},
+            {-28.0f, 12.5f, 1.35f}, {-35.0f, 12.5f, 1.25f}, {-9.0f, 23.0f, 1.20f},  {-9.0f, 43.0f, 1.30f},
+        };
+        for (int i = 0; i < 8; ++i) {
+            leftProps_.push_back({(i % 2 == 0) ? PropKind::PineTree : PropKind::CypressTree, cafe1Trees[i][0],
+                                  cafe1Trees[i][1], cafe1Trees[i][2], false});
+        }
+
+        uint32_t rng = 987654u;
+        int placedBenches = 0;
+        int placedSets = 0;
+        int placedTrees = 0;
+        int placedFlowers = 0;
+
+        for (int attempt = 0; attempt < 260; ++attempt) {
+            float x = randFloat(rng, -38.0f, -5.2f);
+            float z = randFloat(rng, -47.5f, 47.5f);
+            if (!isClearForLeftProp(x, z, 1.6f)) continue;
+
+            if (placedBenches < 6) {
+                leftProps_.push_back({PropKind::Bench, x, z, 2.2f, (attempt % 2 == 0)});
+                ++placedBenches;
+            } else if (placedSets < 5) {
+                leftProps_.push_back({PropKind::TableSet, x, z, 1.0f, false});
+                ++placedSets;
+            } else if (placedTrees < 18) {
+                float sc = randFloat(rng, 1.15f, 1.65f);
+                leftProps_.push_back(
+                    {(placedTrees % 2 == 0) ? PropKind::PineTree : PropKind::CypressTree, x, z, sc, false});
+                ++placedTrees;
+            } else if (placedFlowers < 26) {
+                leftProps_.push_back({PropKind::Flower, x, z, 1.0f, false});
+                ++placedFlowers;
+            } else {
+                break;
+            }
+        }
+    }
+
     void registerColliders() {
         // --- Cafe 1 (Front-left: x in [-37.5, -22.5], z in [16, 44]) ---
         addBoxCollider(-37.4f, 0.0f, 30.0f, 0.3f, 3.1f, 28.0f);
@@ -458,10 +566,8 @@ private:
         addBoxCollider(-22.5f, 0.0f, 22.4f, 0.3f, 3.1f, 12.8f);
         addBoxCollider(-22.5f, 0.0f, 37.6f, 0.3f, 3.1f, 12.8f);
 
-        // Upper deck + balcony
         addBoxCollider(-28.6f, 3.05f, 30.0f, 17.8f, 0.18f, 28.0f);
 
-        // Straight front-facing staircase (12 steps, stepRise = 0.267m < 0.4m)
         const float stairZ = 34.8f;
         const float stairStartX = -12.0f;
         const float stairEndX = -19.8f;
@@ -474,12 +580,16 @@ private:
             addBoxCollider(sx, 0.0f, stairZ, stepRun + 0.05f, sy, 2.2f);
         }
 
-        // Upper Cafe 1 walls (doorway open at z in [28.8, 31.2])
+        // Upper Cafe 1 walls & balcony planters/flowers (height >= 0.85m so not steppable)
         addBoxCollider(-37.4f, 3.2f, 30.0f, 0.3f, 4.0f, 28.0f);
         addBoxCollider(-30.0f, 3.2f, 43.9f, 15.0f, 4.0f, 0.3f);
         addBoxCollider(-30.0f, 3.2f, 16.1f, 15.0f, 4.0f, 0.3f);
         addBoxCollider(-22.5f, 3.2f, 22.4f, 0.3f, 4.0f, 12.8f);
         addBoxCollider(-22.5f, 3.2f, 37.6f, 0.3f, 4.0f, 12.8f);
+        for (float z = 17.2f; z <= 42.8f; z += 2.2f) {
+            if (z > 33.4f && z < 36.2f) continue;
+            addBoxCollider(-20.1f, 3.20f, z, 0.65f, 0.85f, 1.90f);
+        }
 
         addBoxCollider(-34.2f, 0.0f, 30.0f, 1.4f, 1.1f, 7.0f);
         addBoxCollider(-34.2f, 3.2f, 30.0f, 1.4f, 1.1f, 7.0f);
@@ -496,7 +606,7 @@ private:
         addBoxCollider(-15.7f, 0.0f, -37.5f, 0.4f, 1.1f, 12.2f);
         addBoxCollider(-15.7f, 0.0f, -22.5f, 0.4f, 1.1f, 12.2f);
 
-        // --- Middle Canopy (Open 4-sided pergola/gazebo on left side: x in [-16, -9], z in [-5, 5]) ---
+        // --- Middle Canopy ---
         addBoxCollider(-15.5f, 0.0f, -4.5f, 0.35f, 3.0f, 0.35f);
         addBoxCollider(-15.5f, 0.0f, 4.5f, 0.35f, 3.0f, 0.35f);
         addBoxCollider(-9.5f, 0.0f, -4.5f, 0.35f, 3.0f, 0.35f);
@@ -505,36 +615,31 @@ private:
         addBoxCollider(-10.7f, 0.0f, 0.0f, 0.7f, 0.8f, 3.2f);
         addBoxCollider(-12.5f, 0.0f, 0.0f, 1.1f, 0.75f, 1.1f);
         addBoxCollider(-9.2f, 0.0f, -5.6f, 0.6f, 0.9f, 0.6f);
+
+        // --- All Left-Side Props (flowers, plants, trees, benches, tables; height >= 0.80m) ---
+        for (const auto& p : leftProps_) {
+            switch (p.kind) {
+                case PropKind::Flower: addBoxCollider(p.x, 0.0f, p.z, 0.80f, 0.85f, 0.80f); break;
+                case PropKind::PineTree:
+                case PropKind::CypressTree:
+                    addBoxCollider(p.x, 0.0f, p.z, 0.90f * p.param, 2.2f, 0.90f * p.param);
+                    break;
+                case PropKind::Bench:
+                    if (p.flag)
+                        addBoxCollider(p.x, 0.0f, p.z, 0.70f, 0.85f, p.param);
+                    else
+                        addBoxCollider(p.x, 0.0f, p.z, p.param, 0.85f, 0.70f);
+                    break;
+                case PropKind::TableSet: addBoxCollider(p.x, 0.0f, p.z, 1.35f, 0.85f, 2.40f); break;
+            }
+        }
     }
 
-    void buildOpaqueScene() {
-        // 1. Ground & Dirt Road with 4000 sphere pebbles
-        drawBox(0.0f, kGroundY - 0.05f, 0.0f, halfW_ * 2.0f, 0.10f, halfD_ * 2.0f, kGrassColor);
-        drawBox(0.0f, kDirtRoadY - 0.04f, 0.0f, kDirtRoadWidth, 0.08f, halfD_ * 2.0f, kDirtColor);
-
-        uint32_t pebbleRng = 202610u;
-        for (int i = 0; i < kPebbleCount; ++i) {
-            float px = randFloat(pebbleRng, -kRoadHalfW + 0.15f, kRoadHalfW - 0.15f);
-            float pz = randFloat(pebbleRng, -halfD_ + 0.3f, halfD_ - 0.3f);
-            float r = randFloat(pebbleRng, 0.04f, 0.09f);
-            float shade = randFloat(pebbleRng, 0.34f, 0.56f);
-            drawSphere(px, kDirtRoadY + r * 0.35f, pz, r, 6, 4, {shade, shade * 0.92f, shade * 0.80f});
-        }
-
-        // 2. Two narrow stone pathways on the LEFT side to both cafe entrances
-        drawBox(-13.0f, kGroundY + 0.015f, 30.0f, 19.0f, 0.03f, 2.2f, kStonePathColor);
-        drawBox(-9.5f, kGroundY + 0.015f, -30.0f, 12.0f, 0.03f, 2.2f, kStonePathColor);
-
-        // 3. Cafe 1 (Front-left: Treehouse Cabin + Lower Glass Room)
+    void buildOpaqueScene(const PlotInfo& plot) {
+        drawGroundAndRoad(plot);
         buildCafe1Opaque();
-
-        // 4. Cafe 2 (Back-left: Wood & Dark Green Modern Patio)
         buildCafe2Opaque();
-
-        // 5. Middle Open Canopy (سایه‌بان، نه ایستگاه اتوبوس)
         buildCanopyPavilion();
-
-        // 6. Left-side-only tall trees, benches, tables, chairs & flowers
         buildLeftSideEnvironment();
     }
 
@@ -548,8 +653,14 @@ private:
 
         drawBox(-34.2f, 0.55f, 30.0f, 1.3f, 1.1f, 7.0f, kCrimson);
         drawBox(-34.2f, 1.12f, 30.0f, 1.45f, 0.08f, 7.2f, kDarkCream);
-        drawTableAndChairs(-27.5f, 0.04f, 22.0f, kDarkCream, kTimber, kCrimson);
-        drawTableAndChairs(-27.5f, 0.04f, 38.0f, kDarkCream, kTimber, kCrimson);
+
+        // 6 tables & chairs in Cafe 1 lower room
+        const float c1Tables[][2] = {
+            {-29.2f, 20.5f}, {-29.2f, 39.5f}, {-25.4f, 20.5f}, {-25.4f, 25.5f}, {-25.4f, 34.5f}, {-25.4f, 39.5f},
+        };
+        for (const auto& t : c1Tables) {
+            drawTableAndChairs(t[0], 0.04f, t[1], kDarkCream, kTimber, kCrimson);
+        }
 
         for (float px : {-37.0f, -29.5f, -22.5f}) {
             for (float pz : {16.6f, 43.4f}) {
@@ -560,6 +671,7 @@ private:
         drawBox(-28.65f, 3.12f, 30.0f, 17.7f, 0.16f, 28.0f, kTimber);
         drawParquetFloor(-37.4f, -22.6f, 16.2f, 43.8f, 3.22f);
 
+        // Straight front-facing staircase (no side railings)
         const float stairZ = 34.8f;
         const float stairStartX = -12.0f;
         const float stairEndX = -19.8f;
@@ -571,8 +683,6 @@ private:
             float sy = (i + 1) * stepRise;
             drawBox(sx, sy - 0.08f, stairZ, stepRun + 0.04f, 0.16f, 2.2f, kTimber);
         }
-        drawBox(-15.9f, 2.0f, stairZ - 1.15f, 8.2f, 0.10f, 0.10f, kCrimson);
-        drawBox(-15.9f, 2.0f, stairZ + 1.15f, 8.2f, 0.10f, 0.10f, kCrimson);
 
         drawBox(-37.4f, 5.20f, 30.0f, 0.24f, 4.0f, 28.0f, kDarkCream);
         drawBox(-30.0f, 5.20f, 43.9f, 15.0f, 4.0f, 0.24f, kDarkCream);
@@ -585,8 +695,11 @@ private:
 
         drawBox(-34.2f, 3.75f, 30.0f, 1.3f, 1.1f, 7.0f, kCrimson);
         drawBox(-34.2f, 4.32f, 30.0f, 1.45f, 0.08f, 7.2f, kDarkCream);
-        drawTableAndChairs(-27.5f, 3.24f, 22.0f, kDarkCream, kDarkCream, kCrimson);
-        drawTableAndChairs(-27.5f, 3.24f, 38.0f, kDarkCream, kDarkCream, kCrimson);
+
+        // 6 tables & chairs in Cafe 1 upper cabin
+        for (const auto& t : c1Tables) {
+            drawTableAndChairs(t[0], 3.24f, t[1], kDarkCream, kDarkCream, kCrimson);
+        }
 
         for (float z = 17.2f; z <= 42.8f; z += 2.2f) {
             if (z > 33.4f && z < 36.2f) continue;
@@ -596,8 +709,8 @@ private:
     }
 
     void buildCafe2Opaque() {
-        drawParquetFloor(-37.4f, -22.6f, -43.8f, -16.2f, 0.03f);
-        drawBox(-19.0f, 0.02f, -30.0f, 7.0f, 0.04f, 27.6f, kStonePathColor);
+        // Parquet floor across both interior and patio (matching Cafe 1)
+        drawParquetFloor(-37.4f, -15.6f, -43.8f, -16.2f, 0.03f);
 
         drawBox(-37.4f, 0.70f, -30.0f, 0.24f, 1.4f, 28.0f, kCafe2Wood);
         drawBox(-37.4f, 2.80f, -30.0f, 0.24f, 2.8f, 28.0f, kDarkCream);
@@ -620,15 +733,22 @@ private:
         drawBox(-34.2f, 0.55f, -30.0f, 1.35f, 1.1f, 7.5f, kDarkGreen);
         drawBox(-34.2f, 1.13f, -30.0f, 1.50f, 0.08f, 7.7f, kCafe2Wood);
         drawBox(-34.2f, 1.42f, -28.0f, 0.55f, 0.50f, 0.90f, kMetalDark);
-        drawTableAndChairs(-27.5f, 0.04f, -37.5f, kDarkCream, kCafe2Wood, kDarkGreen);
-        drawTableAndChairs(-27.5f, 0.04f, -22.5f, kDarkCream, kCafe2Wood, kDarkGreen);
+
+        // 6 tables & chairs inside Cafe 2
+        const float c2Tables[][2] = {
+            {-29.2f, -39.5f}, {-29.2f, -20.5f}, {-25.4f, -39.5f}, {-25.4f, -34.5f}, {-25.4f, -25.5f}, {-25.4f, -20.5f},
+        };
+        for (const auto& t : c2Tables) {
+            drawTableAndChairs(t[0], 0.04f, t[1], kDarkCream, kCafe2Wood, kDarkGreen);
+        }
 
         drawBox(-19.0f, 0.55f, -43.6f, 7.0f, 1.1f, 0.35f, kHedgeGreen);
         drawBox(-19.0f, 0.55f, -16.4f, 7.0f, 1.1f, 0.35f, kHedgeGreen);
         drawBox(-15.7f, 0.55f, -37.5f, 0.35f, 1.1f, 12.2f, kHedgeGreen);
         drawBox(-15.7f, 0.55f, -22.5f, 0.35f, 1.1f, 12.2f, kHedgeGreen);
 
-        for (float uz : {-37.5f, -22.5f}) {
+        // 4 umbrella tables & chairs on Cafe 2 patio
+        for (float uz : {-40.5f, -34.5f, -25.5f, -19.5f}) {
             drawTableAndChairs(-19.0f, 0.04f, uz, kDarkCream, kCafe2Wood, kDarkGreen);
             drawCylinder(-19.0f, 0.78f, uz, 0.05f, 1.9f, 6, kCanopyDark);
             drawCone(-19.0f, 2.50f, uz, 1.65f, 0.55f, 8, kDarkCream);
@@ -643,25 +763,20 @@ private:
     }
 
     void buildCanopyPavilion() {
-        // Open 4-sided park canopy / pergola (سایه‌بان، نه ایستگاه اتوبوس) on LEFT side (x in [-16, -9], z in [-5,
-        // 5])
         drawBox(-12.5f, 0.03f, 0.0f, 7.0f, 0.06f, 10.2f, kStonePathColor);
 
-        // 4 wooden corner posts (no back wall)
         for (float px : {-15.5f, -9.5f}) {
             for (float pz : {-4.5f, 4.5f}) {
                 drawBox(px, 1.50f, pz, 0.28f, 3.0f, 0.28f, kTimber);
             }
         }
 
-        // Wooden pergola beams + warm cream fabric/wood canopy roof
         drawBox(-12.5f, 3.02f, 0.0f, 6.8f, 0.14f, 9.8f, kTimber);
         for (float bz = -4.2f; bz <= 4.2f; bz += 1.4f) {
             drawBox(-12.5f, 3.12f, bz, 7.2f, 0.10f, 0.16f, kCafe2Wood);
         }
         drawBox(-12.5f, 3.22f, 0.0f, 7.0f, 0.10f, 9.6f, kDarkCream);
 
-        // Benches facing inward toward the center, small table in center, trash bin beside canopy
         drawBench(-14.3f, 0.06f, 0.0f, 3.2f, true, false);
         drawBench(-10.7f, 0.06f, 0.0f, 3.2f, true, true);
         drawCylinder(-12.5f, 0.06f, 0.0f, 0.07f, 0.72f, 6, kTimber);
@@ -670,74 +785,28 @@ private:
         drawCylinder(-9.2f, 0.91f, -5.6f, 0.30f, 0.08f, 8, kMetalDark);
     }
 
-    bool isClearForLeftProp(float x, float z, float margin) const {
-        if (x > -kRoadHalfW - margin || x < -halfW_ + margin) return false;
-        if (z < -halfD_ + margin || z > halfD_ - margin) return false;
-        if (x > -39.0f && x < -11.0f && z > 14.5f && z < 45.5f) return false;
-        if (z > 28.0f && z < 32.0f) return false;
-        if (x > -39.0f && x < -13.5f && z > -45.5f && z < -14.5f) return false;
-        if (z > -32.0f && z < -28.0f) return false;
-        if (x > -17.0f && x < -8.0f && z > -6.8f && z < 6.5f) return false;
-        return true;
-    }
-
     void buildLeftSideEnvironment() {
-        const float cafe1Trees[][3] = {
-            {-18.0f, 20.5f, 1.35f}, {-14.5f, 24.5f, 1.25f}, {-18.5f, 41.5f, 1.40f}, {-11.5f, 41.0f, 1.30f},
-            {-28.0f, 12.5f, 1.35f}, {-35.0f, 12.5f, 1.25f}, {-9.0f, 23.0f, 1.20f},  {-9.0f, 43.0f, 1.30f},
-        };
-        for (int i = 0; i < 8; ++i) {
-            if (i % 2 == 0)
-                drawPineTree(cafe1Trees[i][0], cafe1Trees[i][1], cafe1Trees[i][2]);
-            else
-                drawCypressTree(cafe1Trees[i][0], cafe1Trees[i][1], cafe1Trees[i][2]);
-        }
-
-        uint32_t rng = 987654u;
-        int placedBenches = 0;
-        int placedSets = 0;
-        int placedTrees = 0;
-        int placedFlowers = 0;
-
-        for (int attempt = 0; attempt < 260; ++attempt) {
-            float x = randFloat(rng, -38.0f, -5.2f);
-            float z = randFloat(rng, -47.5f, 47.5f);
-            if (!isClearForLeftProp(x, z, 1.6f)) continue;
-
-            if (placedBenches < 6) {
-                drawBench(x, kGroundY, z, 2.2f, (attempt % 2 == 0));
-                ++placedBenches;
-            } else if (placedSets < 5) {
-                drawTableAndChairs(x, kGroundY, z, kDarkCream, kTimber, kDarkGreen);
-                ++placedSets;
-            } else if (placedTrees < 18) {
-                float sc = randFloat(rng, 1.15f, 1.65f);
-                if (placedTrees % 2 == 0)
-                    drawPineTree(x, z, sc);
-                else
-                    drawCypressTree(x, z, sc);
-                ++placedTrees;
-            } else if (placedFlowers < 26) {
-                drawFlowerCluster(x, z, rng);
-                ++placedFlowers;
-            } else {
-                break;
+        uint32_t flowerRng = 424242u;
+        for (const auto& p : leftProps_) {
+            switch (p.kind) {
+                case PropKind::PineTree: drawPineTree(p.x, p.z, p.param); break;
+                case PropKind::CypressTree: drawCypressTree(p.x, p.z, p.param); break;
+                case PropKind::Bench: drawBench(p.x, kGroundY, p.z, p.param, p.flag); break;
+                case PropKind::TableSet: drawTableAndChairs(p.x, kGroundY, p.z, kDarkCream, kTimber, kDarkGreen); break;
+                case PropKind::Flower: drawFlowerCluster(p.x, p.z, flowerRng); break;
             }
         }
     }
 
     void buildGlassScene() {
-        // Cafe 1 Lower Glass Room
         drawGlassBox(-22.5f, 1.55f, 22.4f, 0.08f, 2.8f, 12.2f);
         drawGlassBox(-22.5f, 1.55f, 37.6f, 0.08f, 2.8f, 12.2f);
         drawGlassBox(-30.0f, 1.55f, 43.8f, 14.6f, 2.8f, 0.08f);
         drawGlassBox(-30.0f, 1.55f, 16.2f, 14.6f, 2.8f, 0.08f);
 
-        // Cafe 1 Upper Cabin Glass Front
         drawGlassBox(-22.5f, 5.15f, 22.4f, 0.08f, 3.6f, 12.2f);
         drawGlassBox(-22.5f, 5.15f, 37.6f, 0.08f, 3.6f, 12.2f);
 
-        // Cafe 2 All-Glass Facades (+X and +Z)
         drawGlassBox(-22.5f, 2.10f, -37.6f, 0.08f, 3.9f, 12.2f);
         drawGlassBox(-22.5f, 2.10f, -22.4f, 0.08f, 3.9f, 12.2f);
         drawGlassBox(-30.0f, 2.10f, -16.2f, 14.6f, 3.9f, 0.08f);
