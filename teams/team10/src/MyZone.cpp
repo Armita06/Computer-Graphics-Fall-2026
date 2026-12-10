@@ -68,6 +68,16 @@ constexpr Color3 kCypressGreen{0.07f, 0.24f, 0.10f};
 constexpr Color3 kTrunkBrown{0.32f, 0.20f, 0.10f};
 constexpr Color3 kMetalDark{0.24f, 0.27f, 0.30f};
 
+constexpr float kCafe1Tables[6][2] = {
+    {-29.2f, 20.5f}, {-29.2f, 39.5f}, {-25.4f, 20.5f}, {-25.4f, 25.5f}, {-25.4f, 34.5f}, {-25.4f, 39.5f},
+};
+
+constexpr float kCafe2Tables[6][2] = {
+    {-29.2f, -39.5f}, {-29.2f, -20.5f}, {-25.4f, -39.5f}, {-25.4f, -34.5f}, {-25.4f, -25.5f}, {-25.4f, -20.5f},
+};
+
+constexpr float kCafe2PatioZ[4] = {-40.5f, -34.5f, -25.5f, -19.5f};
+
 uint32_t nextRand(uint32_t& state) {
     state = state * 1664525u + 1013904223u;
     return state;
@@ -510,6 +520,7 @@ private:
         if (x > -kRoadHalfW - margin || x < -halfW_ + margin) return false;
         if (z < -halfD_ + margin || z > halfD_ - margin) return false;
         if (x > -39.0f && x < -11.0f && z > 14.5f && z < 45.5f) return false;
+        if (x > -16.0f && x < -4.0f && z > 31.0f && z < 38.5f) return false;
         if (z > 28.0f && z < 32.0f) return false;
         if (x > -39.0f && x < -13.5f && z > -45.5f && z < -14.5f) return false;
         if (z > -32.0f && z < -28.0f) return false;
@@ -577,22 +588,27 @@ private:
         for (int i = 0; i < steps; ++i) {
             float sx = stairStartX - (i + 0.5f) * stepRun;
             float sy = (i + 1) * stepRise;
-            addBoxCollider(sx, 0.0f, stairZ, stepRun + 0.05f, sy, 2.2f);
+            addBoxCollider(sx, 0.0f, stairZ, stepRun + 0.12f, sy, 2.5f);
         }
 
-        // Upper Cafe 1 walls & balcony planters/flowers (height >= 0.85m so not steppable)
+        // Upper Cafe 1 walls & balcony planters/flowers
         addBoxCollider(-37.4f, 3.2f, 30.0f, 0.3f, 4.0f, 28.0f);
         addBoxCollider(-30.0f, 3.2f, 43.9f, 15.0f, 4.0f, 0.3f);
         addBoxCollider(-30.0f, 3.2f, 16.1f, 15.0f, 4.0f, 0.3f);
         addBoxCollider(-22.5f, 3.2f, 22.4f, 0.3f, 4.0f, 12.8f);
         addBoxCollider(-22.5f, 3.2f, 37.6f, 0.3f, 4.0f, 12.8f);
         for (float z = 17.2f; z <= 42.8f; z += 2.2f) {
-            if (z > 33.4f && z < 36.2f) continue;
+            if (z > 32.5f && z < 37.1f) continue;
             addBoxCollider(-20.1f, 3.20f, z, 0.65f, 0.85f, 1.90f);
         }
 
+        // Cafe 1 counters & ALL tables/chairs (lower + upper)
         addBoxCollider(-34.2f, 0.0f, 30.0f, 1.4f, 1.1f, 7.0f);
         addBoxCollider(-34.2f, 3.2f, 30.0f, 1.4f, 1.1f, 7.0f);
+        for (const auto& t : kCafe1Tables) {
+            addBoxCollider(t[0], 0.0f, t[1], 1.30f, 0.85f, 2.35f);
+            addBoxCollider(t[0], 3.20f, t[1], 1.30f, 0.85f, 2.35f);
+        }
 
         // --- Cafe 2 (Back-left: x in [-37.5, -22.5], z in [-44, -16]) ---
         addBoxCollider(-37.4f, 0.0f, -30.0f, 0.3f, 4.2f, 28.0f);
@@ -606,6 +622,14 @@ private:
         addBoxCollider(-15.7f, 0.0f, -37.5f, 0.4f, 1.1f, 12.2f);
         addBoxCollider(-15.7f, 0.0f, -22.5f, 0.4f, 1.1f, 12.2f);
 
+        // ALL Cafe 2 interior & patio tables/chairs
+        for (const auto& t : kCafe2Tables) {
+            addBoxCollider(t[0], 0.0f, t[1], 1.30f, 0.85f, 2.35f);
+        }
+        for (float uz : kCafe2PatioZ) {
+            addBoxCollider(-19.0f, 0.0f, uz, 1.30f, 0.85f, 2.35f);
+        }
+
         // --- Middle Canopy ---
         addBoxCollider(-15.5f, 0.0f, -4.5f, 0.35f, 3.0f, 0.35f);
         addBoxCollider(-15.5f, 0.0f, 4.5f, 0.35f, 3.0f, 0.35f);
@@ -616,7 +640,7 @@ private:
         addBoxCollider(-12.5f, 0.0f, 0.0f, 1.1f, 0.75f, 1.1f);
         addBoxCollider(-9.2f, 0.0f, -5.6f, 0.6f, 0.9f, 0.6f);
 
-        // --- All Left-Side Props (flowers, plants, trees, benches, tables; height >= 0.80m) ---
+        // --- All Left-Side Props (flowers, plants, trees, benches, tables) ---
         for (const auto& p : leftProps_) {
             switch (p.kind) {
                 case PropKind::Flower: addBoxCollider(p.x, 0.0f, p.z, 0.80f, 0.85f, 0.80f); break;
@@ -654,11 +678,7 @@ private:
         drawBox(-34.2f, 0.55f, 30.0f, 1.3f, 1.1f, 7.0f, kCrimson);
         drawBox(-34.2f, 1.12f, 30.0f, 1.45f, 0.08f, 7.2f, kDarkCream);
 
-        // 6 tables & chairs in Cafe 1 lower room
-        const float c1Tables[][2] = {
-            {-29.2f, 20.5f}, {-29.2f, 39.5f}, {-25.4f, 20.5f}, {-25.4f, 25.5f}, {-25.4f, 34.5f}, {-25.4f, 39.5f},
-        };
-        for (const auto& t : c1Tables) {
+        for (const auto& t : kCafe1Tables) {
             drawTableAndChairs(t[0], 0.04f, t[1], kDarkCream, kTimber, kCrimson);
         }
 
@@ -671,7 +691,6 @@ private:
         drawBox(-28.65f, 3.12f, 30.0f, 17.7f, 0.16f, 28.0f, kTimber);
         drawParquetFloor(-37.4f, -22.6f, 16.2f, 43.8f, 3.22f);
 
-        // Straight front-facing staircase (no side railings)
         const float stairZ = 34.8f;
         const float stairStartX = -12.0f;
         const float stairEndX = -19.8f;
@@ -696,20 +715,18 @@ private:
         drawBox(-34.2f, 3.75f, 30.0f, 1.3f, 1.1f, 7.0f, kCrimson);
         drawBox(-34.2f, 4.32f, 30.0f, 1.45f, 0.08f, 7.2f, kDarkCream);
 
-        // 6 tables & chairs in Cafe 1 upper cabin
-        for (const auto& t : c1Tables) {
+        for (const auto& t : kCafe1Tables) {
             drawTableAndChairs(t[0], 3.24f, t[1], kDarkCream, kDarkCream, kCrimson);
         }
 
         for (float z = 17.2f; z <= 42.8f; z += 2.2f) {
-            if (z > 33.4f && z < 36.2f) continue;
+            if (z > 32.5f && z < 37.1f) continue;
             drawBox(-20.1f, 3.45f, z, 0.55f, 0.45f, 1.8f, kHedgeGreen);
             drawBox(-20.1f, 3.74f, z, 0.20f, 0.14f, 0.20f, {0.95f, 0.35f, 0.42f});
         }
     }
 
     void buildCafe2Opaque() {
-        // Parquet floor across both interior and patio (matching Cafe 1)
         drawParquetFloor(-37.4f, -15.6f, -43.8f, -16.2f, 0.03f);
 
         drawBox(-37.4f, 0.70f, -30.0f, 0.24f, 1.4f, 28.0f, kCafe2Wood);
@@ -734,11 +751,7 @@ private:
         drawBox(-34.2f, 1.13f, -30.0f, 1.50f, 0.08f, 7.7f, kCafe2Wood);
         drawBox(-34.2f, 1.42f, -28.0f, 0.55f, 0.50f, 0.90f, kMetalDark);
 
-        // 6 tables & chairs inside Cafe 2
-        const float c2Tables[][2] = {
-            {-29.2f, -39.5f}, {-29.2f, -20.5f}, {-25.4f, -39.5f}, {-25.4f, -34.5f}, {-25.4f, -25.5f}, {-25.4f, -20.5f},
-        };
-        for (const auto& t : c2Tables) {
+        for (const auto& t : kCafe2Tables) {
             drawTableAndChairs(t[0], 0.04f, t[1], kDarkCream, kCafe2Wood, kDarkGreen);
         }
 
@@ -747,8 +760,7 @@ private:
         drawBox(-15.7f, 0.55f, -37.5f, 0.35f, 1.1f, 12.2f, kHedgeGreen);
         drawBox(-15.7f, 0.55f, -22.5f, 0.35f, 1.1f, 12.2f, kHedgeGreen);
 
-        // 4 umbrella tables & chairs on Cafe 2 patio
-        for (float uz : {-40.5f, -34.5f, -25.5f, -19.5f}) {
+        for (float uz : kCafe2PatioZ) {
             drawTableAndChairs(-19.0f, 0.04f, uz, kDarkCream, kCafe2Wood, kDarkGreen);
             drawCylinder(-19.0f, 0.78f, uz, 0.05f, 1.9f, 6, kCanopyDark);
             drawCone(-19.0f, 2.50f, uz, 1.65f, 0.55f, 8, kDarkCream);
