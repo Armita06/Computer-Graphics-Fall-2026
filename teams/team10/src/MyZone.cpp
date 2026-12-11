@@ -258,6 +258,11 @@ uint16_t glyph3x5(char ch) {
         case '4': return 0b101101111001001;
         case '+': return 0b000010111010000;
         case '.': return 0b000000000000010;
+        case 'D': return 0b110101101101110;  // Rounded right edge: 110 / 101 / 101 / 101 / 110
+        case 'I': return 0b111010010010111;  // Clean serif I:     111 / 010 / 010 / 010 / 111
+        case 'B': return 0b110101110101110;  // Two-loop B:      110 / 101 / 110 / 101 / 110
+        case 'Z': return 0b111001010100111;  // 111 / 001 / 010 / 100 / 111
+        case 'Y': return 0b101101010010010;  // 101 / 101 / 010 / 010 / 010
         default: return 0;
     }
 }
@@ -277,6 +282,24 @@ void drawText3x5FacingPlusX(const char* text, float x, float topY, float startZ,
             }
         }
         cursorZ -= px * 4.0f;
+    }
+}
+
+void drawText3x5FacingMinusX(const char* text, float x, float topY, float startZ, float px, float depth, Color3 c) {
+    float cursorZ = startZ;
+    for (const char* p = text; *p != '\0'; ++p) {
+        uint16_t mask = glyph3x5(*p);
+        if (mask != 0) {
+            for (int r = 0; r < 5; ++r) {
+                for (int col = 0; col < 3; ++col) {
+                    int bit = (4 - r) * 3 + (2 - col);
+                    if ((mask >> bit) & 1) {
+                        drawBox(x, topY - r * px, cursorZ + col * px, depth, px * 0.92f, px * 0.92f, c);
+                    }
+                }
+            }
+        }
+        cursorZ += px * 4.0f;
     }
 }
 
@@ -462,6 +485,114 @@ void drawFlowerCluster(float x, float z, uint32_t& rng) {
     
 }
 
+void drawRightCafeBuilding(float centerZ, int cafeStyle, Color3 wallCol, Color3 trimCol, Color3 accentCol, const char* signText) {
+    const float minX = 22.5f;
+    const float maxX = 36.5f;
+    const float midX = (minX + maxX) * 0.5f;  // 29.5f
+    const float widthX = maxX - minX;         // 14.0f
+    const float depthZ = 22.0f;
+    const float minZ = centerZ - depthZ * 0.5f;
+    const float maxZ = centerZ + depthZ * 0.5f;
+    const float wallH = 4.0f;
+
+    // Stone entrance apron facing -x toward the tables
+    drawBox(minX - 1.35f, 0.03f, centerZ, 2.7f, 0.06f, depthZ + 1.2f, kStonePathColor);
+
+    // Parquet interior floor
+    drawParquetFloor(minX + 0.15f, maxX - 0.15f, minZ + 0.15f, maxZ - 0.15f, 0.03f);
+
+    // Back (+x) and side (+z / -z) walls
+    drawBox(maxX, wallH * 0.5f, centerZ, 0.26f, wallH, depthZ, wallCol);
+    drawBox(midX, wallH * 0.5f, maxZ, widthX, wallH, 0.26f, wallCol);
+    drawBox(midX, wallH * 0.5f, minZ, widthX, wallH, 0.26f, wallCol);
+
+    // Front (-x) wall pillars framing the doorway and storefront windows
+    for (float pz : {minZ + 0.15f, centerZ - 4.8f, centerZ - 1.3f, centerZ + 1.3f, centerZ + 4.8f, maxZ - 0.15f}) {
+        drawBox(minX, wallH * 0.5f, pz, 0.28f, wallH, 0.28f, trimCol);
+    }
+    drawBox(minX, 0.45f, centerZ - 6.1f, 0.24f, 0.90f, 9.2f, wallCol);
+    drawBox(minX, 0.45f, centerZ + 6.1f, 0.24f, 0.90f, 9.2f, wallCol);
+    drawBox(minX, 3.45f, centerZ, 0.30f, 1.10f, depthZ, trimCol);
+
+    // Tilted front awning facing -x toward the tables
+    glPushMatrix();
+    rotateAroundPoint(minX - 0.15f, 3.05f, centerZ, 15.0f, 0.0f, 0.0f, 1.0f);
+    drawBox(minX - 1.05f, 3.05f, centerZ, 1.90f, 0.08f, depthZ - 1.0f, accentCol);
+    glPopMatrix();
+
+    // Roof slab & parapet
+    drawBox(midX - 0.2f, wallH + 0.18f, centerZ, widthX + 0.9f, 0.36f, depthZ + 0.8f, trimCol);
+    drawBox(midX, wallH + 0.65f, centerZ, widthX - 1.2f, 0.60f, depthZ - 1.6f, accentCol);
+
+    // Sign facing -x toward the outdoor tables
+    drawText3x5FacingMinusX(signText, minX - 0.20f, 3.82f, centerZ - 4.2f, 0.12f, 0.06f, kDarkCream);
+
+    // Interior service counter near back (+x) wall & 4 indoor tables
+    drawBox(maxX - 3.0f, 0.55f, centerZ, 1.30f, 1.10f, 6.8f, accentCol);
+    drawBox(maxX - 3.0f, 1.12f, centerZ, 1.45f, 0.08f, 7.0f, kDarkCream);
+    for (float dz : {-7.5f, -3.5f, 3.5f, 7.5f}) {
+        drawTableAndChairs(midX - 1.5f, 0.04f, centerZ + dz, kDarkCream, trimCol, accentCol);
+    }
+
+    if (cafeStyle == 1) {
+        // ROASTED BEANS: twin window hoods, front bean barrels, roaster drum + stack inside
+        for (float wz : {centerZ - 6.1f, centerZ + 6.1f}) {
+            drawBox(minX - 0.55f, 2.95f, wz, 1.10f, 0.10f, 4.4f, accentCol);
+            drawBox(minX - 1.05f, 2.75f, wz, 0.10f, 0.45f, 4.4f, trimCol);
+        }
+        drawCylinder(minX - 1.8f, 0.06f, centerZ - 2.6f, 0.42f, 0.85f, 10, kTrunkBrown);
+        drawCylinder(minX - 1.8f, 0.06f, centerZ + 2.6f, 0.42f, 0.85f, 10, kTrunkBrown);
+        drawCylinder(maxX - 3.0f, 1.16f, centerZ - 2.2f, 0.52f, 0.90f, 12, kMetalDark);
+        drawCylinder(maxX - 3.0f, 2.06f, centerZ - 2.2f, 0.16f, 1.50f, 10, trimCol);
+        drawBox(maxX - 3.0f, 1.38f, centerZ + 2.0f, 0.80f, 0.44f, 1.25f, kTrunkBrown);
+    } else if (cafeStyle == 2) {
+        // CAMPFIRE CAFE: uses the default entrance apron (no stacked porch), porch roof, 1-person tables, outer fire
+        const float porchRoofX = minX - 2.4f;
+        const float porchRoofW = 4.8f;
+        const float porchSpanZ = depthZ - 2.2f;  // 19.8f along z
+
+        // Porch roof & support posts
+        drawBox(porchRoofX, 2.95f, centerZ, porchRoofW, 0.12f, porchSpanZ, trimCol);
+        for (float pz : {minZ + 1.6f, maxZ - 1.6f}) {
+            drawBox(minX - 4.6f, 1.50f, pz, 0.24f, 3.0f, 0.24f, kTrunkBrown);
+        }
+
+        // 1-person tables closer to the building front (-x), clear of the doorway at centerZ
+        for (float tz : {centerZ - 7.5f, centerZ - 4.0f, centerZ + 4.0f, centerZ + 7.5f}) {
+            const float tableX = minX - 1.15f;
+            drawCylinder(tableX, 0.06f, tz, 0.06f, 0.72f, 6, kTimber);
+            drawBox(tableX, 0.78f, tz, 0.95f, 0.06f, 0.95f, kDarkCream);
+            // Single chair on the -x side facing the table
+            drawBox(tableX - 0.68f, 0.48f, tz, 0.44f, 0.06f, 0.44f, trimCol);
+            drawBox(tableX - 0.88f, 0.76f, tz, 0.06f, 0.48f, 0.44f, accentCol);
+            for (float lx : {-0.84f, -0.52f}) {
+                for (float lz : {-0.18f, 0.18f}) {
+                    drawBox(tableX + lx, 0.26f, tz + lz, 0.05f, 0.44f, 0.05f, kTimber);
+                }
+            }
+        }
+
+        // Campfire farther from the cafe (-x), dark ring (no white), and stacked wood logs
+        const float fireX = minX - 7.4f;
+        drawCylinder(fireX, 0.03f, centerZ, 1.25f, 0.06f, 14, kMetalDark);
+        drawBox(fireX - 0.34f, 0.17f, centerZ - 0.10f, 0.95f, 0.16f, 0.18f, kTrunkBrown);
+        drawBox(fireX + 0.30f, 0.17f, centerZ + 0.12f, 0.95f, 0.16f, 0.18f, kTrunkBrown);
+        drawBox(fireX, 0.21f, centerZ - 0.26f, 0.20f, 0.16f, 0.95f, kTrunkBrown);
+        drawBox(fireX, 0.21f, centerZ + 0.26f, 0.20f, 0.16f, 0.95f, kTrunkBrown);
+        drawBox(fireX - 0.12f, 0.35f, centerZ, 0.75f, 0.15f, 0.17f, kTrunkBrown);
+        drawBox(fireX + 0.12f, 0.37f, centerZ + 0.06f, 0.17f, 0.15f, 0.75f, kTrunkBrown);
+        drawBox(fireX, 0.51f, centerZ, 0.36f, 0.34f, 0.36f, {0.95f, 0.42f, 0.12f});
+        drawBox(fireX, 0.71f, centerZ, 0.18f, 0.26f, 0.18f, {0.98f, 0.78f, 0.20f});
+    }else if (cafeStyle == 3) {
+        // THE COZY CORNER: raised non-flickering rug, -z corner bookshelf, corner post
+        drawBox(midX - 1.5f, 0.052f, centerZ, 5.2f, 0.016f, 12.0f, accentCol);
+        drawBox(midX, 1.15f, minZ + 0.65f, 7.6f, 2.20f, 0.55f, kTrunkBrown);
+        drawBox(midX, 1.15f, minZ + 0.35f, 6.8f, 0.10f, 0.62f, trimCol);
+        drawBox(minX - 2.2f, 1.55f, minZ + 1.1f, 0.26f, 3.10f, 0.26f, trimCol);
+        drawBox(minX - 2.2f, 3.15f, minZ + 1.1f, 0.65f, 0.35f, 0.65f, accentCol);
+    }
+}
+
 }  // namespace
 
 class MyZone final : public citylab::Zone {
@@ -525,6 +656,10 @@ public:
             glDepthMask(GL_TRUE);
             glDisable(GL_BLEND);
         }
+
+        drawAnimatedDoor(22.5f, 0.03f,  30.0f, 2.35f, 2.85f, kCrimson);
+        drawAnimatedDoor(22.5f, 0.03f,   0.0f, 2.35f, 2.85f, kDarkGreen);
+        drawAnimatedDoor(22.5f, 0.03f, -30.0f, 2.35f, 2.85f, kCrimson);
     }
 
     void reset() override {
@@ -826,6 +961,69 @@ private:
             };
             colliders_.push_back(box);
         }
+
+        // --- 3 Right-Side Cafes (x in [22.5, 36.5], doors at x = 22.5 facing -x) ---
+        for (float cz : {30.0f, 0.0f, -30.0f}) {
+            addBoxCollider(36.5f, 0.0f, cz, 0.35f, 4.0f, 22.0f);          // Back (+x) wall
+            addBoxCollider(29.5f, 0.0f, cz + 11.0f, 14.0f, 4.0f, 0.35f);  // +z side wall
+            addBoxCollider(29.5f, 0.0f, cz - 11.0f, 14.0f, 4.0f, 0.35f);  // -z side wall
+            addBoxCollider(22.5f, 0.0f, cz - 6.15f, 0.35f, 4.0f, 9.7f);   // Front (-x) left of door
+            addBoxCollider(22.5f, 0.0f, cz + 6.15f, 0.35f, 4.0f, 9.7f);   // Front (-x) right of door
+            addBoxCollider(33.5f, 0.0f, cz, 1.45f, 1.15f, 7.0f);          // Interior counter
+            if (cz < -20.0f) {
+                // Cozy Corner (-z) bookshelf along minZ + 0.65f
+                addBoxCollider(29.5f, 0.0f, cz - 10.35f, 7.6f, 2.20f, 0.65f);
+            }
+            for (float dz : {-7.5f, -3.5f, 3.5f, 7.5f}) {
+                addBoxCollider(28.0f, 0.0f, cz + dz, 1.30f, 0.85f, 2.35f);
+            }
+        }
+
+
+        // --- 3 Right-Side Cafes (x in [22.5, 36.5], doors at x = 22.5 facing -x) ---
+        for (float cz : {30.0f, 0.0f, -30.0f}) {
+            addBoxCollider(36.5f, 0.0f, cz, 0.35f, 4.0f, 22.0f);          // Back (+x) wall
+            addBoxCollider(29.5f, 0.0f, cz + 11.0f, 14.0f, 4.0f, 0.35f);  // +z side wall
+            addBoxCollider(29.5f, 0.0f, cz - 11.0f, 14.0f, 4.0f, 0.35f);  // -z side wall
+            addBoxCollider(22.5f, 0.0f, cz - 6.15f, 0.35f, 4.0f, 9.7f);   // Front (-x) left of door
+            addBoxCollider(22.5f, 0.0f, cz + 6.15f, 0.35f, 4.0f, 9.7f);   // Front (-x) right of door
+            addBoxCollider(33.5f, 0.0f, cz, 1.45f, 1.15f, 7.0f);          // Interior counter
+            for (float dz : {-7.5f, -3.5f, 3.5f, 7.5f}) {
+                addBoxCollider(28.0f, 0.0f, cz + dz, 1.30f, 0.85f, 2.35f);
+            }
+
+            if (std::abs(cz) < 1.0f) {
+                // Campfire Cafe: 1-person tables + chairs under the front porch roof
+                for (float dz : {-7.5f, -4.0f, 4.0f, 7.5f}) {
+                    addBoxCollider(21.15f, 0.0f, cz + dz, 1.45f, 1.00f, 1.05f);
+                }
+            }
+            if (cz < -20.0f) {
+                // Cozy Corner (-z) bookshelf along minZ + 0.65f
+                addBoxCollider(29.5f, 0.0f, cz - 10.35f, 7.6f, 2.20f, 0.65f);
+            }
+            if (cz > 20.0f) {
+                // Roasted Beans: front barrels outside the -x entrance apron
+                for (float oz : {-2.6f, 2.6f}) {
+                    addBoxCollider(20.7f, 0.0f, cz + oz, 0.90f, 0.95f, 0.90f);
+                }
+            }
+            if (std::abs(cz) < 1.0f) {
+                // Campfire Cafe: 1-person tables + chairs under the front porch roof
+                for (float dz : {-7.5f, -4.0f, 4.0f, 7.5f}) {
+                    addBoxCollider(21.15f, 0.0f, cz + dz, 1.45f, 1.00f, 1.05f);
+                }
+                // Campfire Cafe: outdoor campfire ring & wood stack
+                addBoxCollider(15.1f, 0.0f, cz, 2.50f, 0.90f, 2.50f);
+            }
+            if (cz < -20.0f) {
+                // Cozy Corner (-z) bookshelf along minZ + 0.65f
+                addBoxCollider(29.5f, 0.0f, cz - 10.35f, 7.6f, 2.20f, 0.65f);
+            }
+        }
+
+        
+
     }
 
     void buildOpaqueScene(const PlotInfo& plot) {
@@ -877,6 +1075,9 @@ private:
 
             glPopMatrix();
         }
+        drawRightCafeBuilding( 30.0f, 1, kDarkCream, kTimber,     kCrimson,   "ROASTED BEANS");
+        drawRightCafeBuilding(  0.0f, 2, kCafe2Wood, kCanopyDark, kDarkGreen, "CAMPFIRE CAFE");
+        drawRightCafeBuilding(-30.0f, 3, kDarkCream, kCanopyDark, kCrimson,   "THE COZY CORNER");
     }
 
     void buildCafe1Opaque() {
@@ -1034,6 +1235,11 @@ private:
         drawGlassBox(-22.5f, 2.10f, -37.6f, 0.08f, 3.9f, 12.2f);
         drawGlassBox(-22.5f, 2.10f, -22.4f, 0.08f, 3.9f, 12.2f);
         drawGlassBox(-30.0f, 2.10f, -16.2f, 14.6f, 3.9f, 0.08f);
+
+        for (float cz : {30.0f, 0.0f, -30.0f}) {
+            drawGlassBox(22.5f, 1.90f, cz - 6.1f, 0.08f, 2.0f, 9.0f);
+            drawGlassBox(22.5f, 1.90f, cz + 6.1f, 0.08f, 2.0f, 9.0f);
+        }
     }
 };
 
