@@ -280,6 +280,8 @@ void drawText3x5FacingPlusX(const char* text, float x, float topY, float startZ,
     }
 }
 
+
+
 void drawParquetFloor(float minX, float maxX, float minZ, float maxZ, float y) {
     const float plankW = 1.5f;
     const float plankL = 2.0f;
@@ -331,7 +333,7 @@ void drawCafeChair(Color3 seatCol, Color3 backCol) {
 
 void drawCafeTable(Color3 topCol) {
     const float topY = 0.78f;
-    const float baseW = 0.68f;
+    const float baseW = 2.0f;
 
     glColor3f(kMetalDark.r, kMetalDark.g, kMetalDark.b);
     glPushMatrix();
@@ -347,7 +349,7 @@ void drawCafeTable(Color3 topCol) {
     glColor3f(topCol.r, topCol.g, topCol.b);
     glPushMatrix();
     glTranslatef(0.0f, topY, 0.0f);
-    shapes::box(1.65f, 0.06f, 1.15f);
+    shapes::box(2.65f, 0.06f, 3.15f);
     glPopMatrix();
 }
 
@@ -675,9 +677,9 @@ private:
         const float row1X = roadRightEdge + std::min(4.8f, grassBandWidth * 0.40f);
         const float row2X = roadRightEdge + std::min(8.6f, grassBandWidth * 0.68f);
 
-        const float startZ = halfD_ - 20.0f;
-        const float endZ = -halfD_ + 20.0f;
-        const float stepZ = 11.0f;
+        const float startZ = halfD_ - 10.0f;
+        const float endZ = -halfD_ + 10.0f;
+        const float stepZ = 20.0f;
 
         uint32_t rng = 135791u;
         int idx = 0;
@@ -850,10 +852,10 @@ private:
                 drawCafeTable(topCol);
 
                 const float chairOffsets[4][3] = {
-                    {-1.15f, -0.44f,  90.0f},
-                    {-1.15f,  0.44f,  90.0f},
-                    { 1.15f, -0.44f, -90.0f},
-                    { 1.15f,  0.44f, -90.0f},
+                    {-1.62f, -0.72f,  90.0f},
+                    {-1.62f,  0.72f,  90.0f},
+                    { 1.62f, -0.72f, -90.0f},
+                    { 1.62f,  0.72f, -90.0f},
                 };
                 for (const auto& co : chairOffsets) {
                     glPushMatrix();
@@ -864,10 +866,11 @@ private:
                 }
 
                 if (prop.hasUmbrella) {
-                    drawBox(0.0f, 1.25f, -0.75f, 0.07f, 2.50f, 0.07f, kTrunkBrown);
+                    const float topY = 2.65f;
+                    drawBox(0.0f, (topY + 0.78f) * 0.5f, 0.0f, 0.08f, topY - 0.78f, 0.08f, kTrunkBrown);
                     glPushMatrix();
-                    rotateAroundPoint(0.0f, 2.45f, -0.75f, 16.0f, 1.0f, 0.0f, 0.0f);
-                    drawBox(0.0f, 2.45f, 0.0f, 2.20f, 0.06f, 1.90f, backCol);
+                    rotateAroundPoint(0.0f, topY, 0.0f, 8.0f, 1.0f, 0.0f, 0.0f);
+                    drawBox(0.0f, topY, 0.0f, 3.40f, 0.07f, 3.60f, backCol);
                     glPopMatrix();
                 }
             }
