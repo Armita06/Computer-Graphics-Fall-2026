@@ -17,7 +17,7 @@ constexpr float kGroundY = 0.01f;
 constexpr float kDirtRoadY = 0.02f;
 constexpr float kDirtRoadWidth = 7.0f;
 constexpr float kRoadHalfW = kDirtRoadWidth * 0.5f;  // 3.5 m
-constexpr int kPebbleCount = 4000;
+constexpr int kPebbleCount = 0;
 
 struct RgbColor {
     float r;
@@ -295,6 +295,112 @@ void drawParquetFloor(float minX, float maxX, float minZ, float maxZ, float y) {
         }
     }
 }
+void drawCafeChair(Color3 seatCol, Color3 backCol) {
+    const float seatY = 0.48f;
+    const float seatW = 0.52f;
+    const float seatD = 0.52f;
+    const float legH = 0.48f;
+    const float legT = 0.055f;
+
+    // Non-uniformly scaled seat
+    glColor3f(seatCol.r, seatCol.g, seatCol.b);
+    glPushMatrix();
+    glTranslatef(0.0f, seatY - 0.03f, 0.0f);
+    glScalef(seatW, 0.06f, seatD);
+    shapes::box(1.0f, 1.0f, 1.0f);
+    glPopMatrix();
+
+    // Four legs
+    glColor3f(kMetalDark.r, kMetalDark.g, kMetalDark.b);
+    const float ox = seatW * 0.38f;
+    const float oz = seatD * 0.38f;
+    const float legPos[4][2] = {{-ox, -oz}, {ox, -oz}, {-ox, oz}, {ox, oz}};
+    for (const auto& lp : legPos) {
+        glPushMatrix();
+        glTranslatef(lp[0], legH * 0.5f, lp[1]);
+        shapes::box(legT, legH, legT);
+        glPopMatrix();
+    }
+
+    // Backrest
+    glColor3f(backCol.r, backCol.g, backCol.b);
+    glPushMatrix();
+    glTranslatef(0.0f, seatY + 0.25f, -seatD * 0.43f);
+    shapes::box(seatW, 0.44f, 0.05f);
+    glPopMatrix();
+}
+
+void drawCafeTable(Color3 topCol) {
+    const float topY = 0.78f;
+    const float baseW = 0.68f;
+
+    glColor3f(kMetalDark.r, kMetalDark.g, kMetalDark.b);
+    glPushMatrix();
+    glTranslatef(0.0f, 0.025f, 0.0f);
+    shapes::box(baseW, 0.05f, baseW);
+    glPopMatrix();
+
+    glPushMatrix();
+    glTranslatef(0.0f, topY * 0.5f, 0.0f);
+    shapes::box(0.09f, topY, 0.09f);
+    glPopMatrix();
+
+    glColor3f(topCol.r, topCol.g, topCol.b);
+    glPushMatrix();
+    glTranslatef(0.0f, topY, 0.0f);
+    shapes::box(1.65f, 0.06f, 1.15f);
+    glPopMatrix();
+}
+
+void rotateAroundPoint(float px, float py, float pz,
+                       float angleDeg, float ax, float ay, float az) {
+    glTranslatef(px, py, pz);
+    glRotatef(angleDeg, ax, ay, az);
+    glTranslatef(-px, -py, -pz);
+}
+
+void drawGrassTableSet(bool withUmbrella, int variantIdx) {
+    const Color3 tablePalette[3] = {kDarkCream, kCafe2Wood, kStonePathColor};
+    const Color3 seatPalette[3]  = {kTimber, kDarkGreen, kCrimson};
+    const Color3 backPalette[3]  = {kDarkGreen, kTimber, kDarkCream};
+
+    const Color3 topCol  = tablePalette[variantIdx % 3];
+    const Color3 seatCol = seatPalette[(variantIdx + 1) % 3];
+    const Color3 backCol = backPalette[(variantIdx + 2) % 3];
+
+    drawCafeTable(topCol);
+
+    // Four chairs spaced outside the 1.65 x 1.15 tabletop so none clip inside
+    const float chairPlacements[4][4] = {
+        {-1.12f, -0.28f,  90.0f, 0.0f},
+        {-1.12f,  0.28f,  90.0f, 0.0f},
+        { 1.12f, -0.28f, -90.0f, 0.0f},
+        { 1.12f,  0.28f, -90.0f, 0.0f},
+    };
+
+    for (const auto& cp : chairPlacements) {
+        glPushMatrix();
+        glTranslatef(cp[0], 0.0f, cp[1]);
+        glRotatef(cp[2], 0.0f, 1.0f, 0.0f);
+        drawCafeChair(seatCol, backCol);
+        glPopMatrix();
+    }
+
+    if (withUmbrella) {
+        glColor3f(kTrunkBrown.r, kTrunkBrown.g, kTrunkBrown.b);
+        glPushMatrix();
+        glTranslatef(0.0f, 1.25f, -0.75f);
+        shapes::box(0.07f, 2.50f, 0.07f);
+        glPopMatrix();
+
+        glColor3f(backCol.r, backCol.g, backCol.b);
+        glPushMatrix();
+        rotateAroundPoint(0.0f, 2.45f, -0.75f, 16.0f, 1.0f, 0.0f, 0.0f);
+        glTranslatef(0.0f, 2.45f, 0.0f);
+        shapes::box(2.20f, 0.06f, 1.90f);
+        glPopMatrix();
+    }
+}
 
 void drawTableAndChairs(float cx, float y, float cz, Color3 tableTop, Color3 seatColor, Color3 backrestColor) {
     drawCylinder(cx, y, cz, 0.07f, 0.72f, 6, kTimber);
@@ -352,6 +458,7 @@ void drawFlowerCluster(float x, float z, uint32_t& rng) {
         float fz = z + randFloat(rng, -0.25f, 0.25f);
         drawBox(fx, kGroundY + 0.32f, fz, 0.14f, 0.12f, 0.14f, petals[i % 3]);
     }
+    
 }
 
 }  // namespace
@@ -370,7 +477,9 @@ public:
 
         colliders_.clear();
         leftProps_.clear();
+        rightProps_.clear();
         generateLeftSideProps();
+        generateRightSideProps();
         registerColliders();
 
         for (const auto& box : colliders_) {
@@ -434,6 +543,18 @@ private:
         glm::vec3 max;
     };
 
+    struct RightProp {
+    float x{0.0f};
+    float y{0.0f};
+    float z{0.0f};
+    float w{1.5f};
+    float h{1.1f};
+    float d{1.5f};
+    float yawDeg{0.0f};
+    bool hasUmbrella{false};
+    bool isPlanter{false};
+};
+
     enum class PropKind { Bench, TableSet, PineTree, CypressTree, Flower };
 
     struct LeftProp {
@@ -452,6 +573,7 @@ private:
     float doorAngle_ = 0.0f;
     std::vector<AABB> colliders_;
     std::vector<LeftProp> leftProps_;
+    std::vector<RightProp> rightProps_;
 
     void drawSmallPebbles(const PlotInfo& plot) const {
         const float maxOffsetX = kDirtRoadWidth * 0.5f - 0.35f;
@@ -569,7 +691,61 @@ private:
         }
     }
 
+    bool isClearForRightProp(float x, float z, float margin) const {
+        if (x < kRoadHalfW + margin || x > halfW_ - margin) return false;
+        if (z < -halfD_ + margin || z > halfD_ - margin) return false;
+        return true;
+    }
+
+    void generateRightSideProps() {
+        const float roadRightEdge = kRoadHalfW;  // +3.5 m
+        const float grassBandWidth = halfW_ - roadRightEdge;
+        if (grassBandWidth < 4.0f) return;
+
+        const float patioX = roadRightEdge + std::min(2.6f, grassBandWidth * 0.25f);
+        const float planterX = roadRightEdge + 0.75f;
+        const float startZ = halfD_ - 14.0f;
+        const float endZ = -halfD_ + 14.0f;
+
+        uint32_t rng = 135791u;
+        int idx = 0;
+        for (float z = startZ; z >= endZ; z -= 4.4f, ++idx) {
+            const float jitterX = randFloat(rng, -0.35f, 0.35f);
+            const float yaw = randFloat(rng, -22.0f, 22.0f);
+
+            if (isClearForRightProp(patioX + jitterX, z, 1.2f)) {
+                RightProp tableProp;
+                tableProp.x = patioX + jitterX;
+                tableProp.y = kGroundY;
+                tableProp.z = z;
+                tableProp.w = 1.4f;
+                tableProp.h = 1.1f;
+                tableProp.d = 1.4f;
+                tableProp.yawDeg = yaw;
+                tableProp.hasUmbrella = (idx % 2 == 0);
+                tableProp.isPlanter = false;
+                rightProps_.push_back(tableProp);
+            }
+
+            const float planterZ = z - 2.0f;
+            if (isClearForRightProp(planterX, planterZ, 0.8f)) {
+                RightProp planterProp;
+                planterProp.x = planterX;
+                planterProp.y = kGroundY;
+                planterProp.z = planterZ;
+                planterProp.w = 0.85f;
+                planterProp.h = 0.90f;
+                planterProp.d = 0.85f;
+                planterProp.yawDeg = 0.0f;
+                planterProp.hasUmbrella = false;
+                planterProp.isPlanter = true;
+                rightProps_.push_back(planterProp);
+            }
+        }
+    }
+
     void registerColliders() {
+        colliders_.clear();
         // --- Cafe 1 (Front-left: x in [-37.5, -22.5], z in [16, 44]) ---
         addBoxCollider(-37.4f, 0.0f, 30.0f, 0.3f, 3.1f, 28.0f);
         addBoxCollider(-30.0f, 0.0f, 43.9f, 15.0f, 3.1f, 0.3f);
@@ -657,6 +833,20 @@ private:
                 case PropKind::TableSet: addBoxCollider(p.x, 0.0f, p.z, 1.35f, 0.85f, 2.40f); break;
             }
         }
+        for (const auto& prop : rightProps_) {
+            AABB box;
+            box.min = {
+                prop.x - prop.w * 0.5f,
+                prop.y,
+                prop.z - prop.d * 0.5f
+            };
+            box.max = {
+                prop.x + prop.w * 0.5f,
+                prop.y + prop.h,
+                prop.z + prop.d * 0.5f
+            };
+            colliders_.push_back(box);
+        }
     }
 
     void buildOpaqueScene(const PlotInfo& plot) {
@@ -665,6 +855,50 @@ private:
         buildCafe2Opaque();
         buildCanopyPavilion();
         buildLeftSideEnvironment();
+        for (size_t i = 0; i < rightProps_.size(); ++i) {
+            const auto& prop = rightProps_[i];
+            glPushMatrix();
+            glTranslatef(prop.x, prop.y, prop.z);
+            glRotatef(prop.yawDeg, 0.0f, 1.0f, 0.0f);
+
+            if (prop.isPlanter) {
+                drawBox(0.0f, prop.h * 0.5f, 0.0f, prop.w, prop.h, prop.d, kTimber);
+            } else {
+                const Color3 tablePalette[3] = {kDarkCream, kCafe2Wood, kStonePathColor};
+                const Color3 seatPalette[3]  = {kTimber, kDarkGreen, kCrimson};
+                const Color3 backPalette[3]  = {kDarkGreen, kTimber, kDarkCream};
+
+                const Color3 topCol  = tablePalette[i % 3];
+                const Color3 seatCol = seatPalette[(i + 1) % 3];
+                const Color3 backCol = backPalette[(i + 2) % 3];
+
+                drawCafeTable(topCol);
+
+                const float chairOffsets[4][3] = {
+                    {-1.12f, -0.28f,  90.0f},
+                    {-1.12f,  0.28f,  90.0f},
+                    { 1.12f, -0.28f, -90.0f},
+                    { 1.12f,  0.28f, -90.0f},
+                };
+                for (const auto& co : chairOffsets) {
+                    glPushMatrix();
+                    glTranslatef(co[0], 0.0f, co[1]);
+                    glRotatef(co[2], 0.0f, 1.0f, 0.0f);
+                    drawCafeChair(seatCol, backCol);
+                    glPopMatrix();
+                }
+
+                if (prop.hasUmbrella) {
+                    drawBox(0.0f, 1.25f, -0.75f, 0.07f, 2.50f, 0.07f, kTrunkBrown);
+                    glPushMatrix();
+                    rotateAroundPoint(0.0f, 2.45f, -0.75f, 16.0f, 1.0f, 0.0f, 0.0f);
+                    drawBox(0.0f, 2.45f, 0.0f, 2.20f, 0.06f, 1.90f, backCol);
+                    glPopMatrix();
+                }
+            }
+
+            glPopMatrix();
+        }
     }
 
     void buildCafe1Opaque() {
