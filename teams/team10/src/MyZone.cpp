@@ -700,46 +700,35 @@ private:
     void generateRightSideProps() {
         const float roadRightEdge = kRoadHalfW;  // +3.5 m
         const float grassBandWidth = halfW_ - roadRightEdge;
-        if (grassBandWidth < 4.0f) return;
+        if (grassBandWidth < 6.0f) return;
 
-        const float patioX = roadRightEdge + std::min(2.6f, grassBandWidth * 0.25f);
-        const float planterX = roadRightEdge + 0.75f;
-        const float startZ = halfD_ - 14.0f;
-        const float endZ = -halfD_ + 14.0f;
+        // Further from the dirt road on the +x grass strip
+        const float patioX = roadRightEdge + std::min(5.2f, grassBandWidth * 0.45f);
+        const float planterX = roadRightEdge + 1.1f;
+
+        // Fewer tables and much wider spacing along z
+        const float startZ = halfD_ - 20.0f;
+        const float endZ = -halfD_ + 20.0f;
+        const float stepZ = 11.0f;
 
         uint32_t rng = 135791u;
         int idx = 0;
-        for (float z = startZ; z >= endZ; z -= 4.4f, ++idx) {
-            const float jitterX = randFloat(rng, -0.35f, 0.35f);
-            const float yaw = randFloat(rng, -22.0f, 22.0f);
+        for (float z = startZ; z >= endZ; z -= stepZ, ++idx) {
+            const float jitterX = randFloat(rng, -0.25f, 0.25f);
+            const float yaw = randFloat(rng, -15.0f, 15.0f);
 
-            if (isClearForRightProp(patioX + jitterX, z, 1.2f)) {
+            if (isClearForRightProp(patioX + jitterX, z, 1.8f)) {
                 RightProp tableProp;
                 tableProp.x = patioX + jitterX;
                 tableProp.y = kGroundY;
                 tableProp.z = z;
-                tableProp.w = 1.4f;
-                tableProp.h = 1.1f;
-                tableProp.d = 1.4f;
+                tableProp.w = 2.8f;
+                tableProp.h = 1.15f;
+                tableProp.d = 2.0f;
                 tableProp.yawDeg = yaw;
                 tableProp.hasUmbrella = (idx % 2 == 0);
                 tableProp.isPlanter = false;
                 rightProps_.push_back(tableProp);
-            }
-
-            const float planterZ = z - 2.0f;
-            if (isClearForRightProp(planterX, planterZ, 0.8f)) {
-                RightProp planterProp;
-                planterProp.x = planterX;
-                planterProp.y = kGroundY;
-                planterProp.z = planterZ;
-                planterProp.w = 0.85f;
-                planterProp.h = 0.90f;
-                planterProp.d = 0.85f;
-                planterProp.yawDeg = 0.0f;
-                planterProp.hasUmbrella = false;
-                planterProp.isPlanter = true;
-                rightProps_.push_back(planterProp);
             }
         }
     }
@@ -861,9 +850,7 @@ private:
             glTranslatef(prop.x, prop.y, prop.z);
             glRotatef(prop.yawDeg, 0.0f, 1.0f, 0.0f);
 
-            if (prop.isPlanter) {
-                drawBox(0.0f, prop.h * 0.5f, 0.0f, prop.w, prop.h, prop.d, kTimber);
-            } else {
+            {
                 const Color3 tablePalette[3] = {kDarkCream, kCafe2Wood, kStonePathColor};
                 const Color3 seatPalette[3]  = {kTimber, kDarkGreen, kCrimson};
                 const Color3 backPalette[3]  = {kDarkGreen, kTimber, kDarkCream};
@@ -875,10 +862,10 @@ private:
                 drawCafeTable(topCol);
 
                 const float chairOffsets[4][3] = {
-                    {-1.12f, -0.28f,  90.0f},
-                    {-1.12f,  0.28f,  90.0f},
-                    { 1.12f, -0.28f, -90.0f},
-                    { 1.12f,  0.28f, -90.0f},
+                    {-1.15f, -0.44f,  90.0f},
+                    {-1.15f,  0.44f,  90.0f},
+                    { 1.15f, -0.44f, -90.0f},
+                    { 1.15f,  0.44f, -90.0f},
                 };
                 for (const auto& co : chairOffsets) {
                     glPushMatrix();
