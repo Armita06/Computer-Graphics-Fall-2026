@@ -7,6 +7,7 @@ namespace team12 {
 struct StadiumFacilities {
     GLuint ticketOfficeSign;
     GLuint entranceBillboardImage;
+    GLuint fanShopSign;
 };
 
 StadiumFacilities makeFacilities(const StadiumLayout& layout, citylab::Context& ctx);

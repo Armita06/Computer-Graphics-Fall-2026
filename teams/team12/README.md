@@ -1,6 +1,6 @@
 # team12 · Football Stadium
 
-Amirabbas Entezari (40231006) and Mahan Zavari (40231027) are building a football stadium on CityLab's double plot SP-1 + SP-2 (160 × 100 m). The red-and-white Allianz Arena-inspired shell wraps an open pitch and two seating tiers. The street entrance has a شهر فرش billboard on the left and ticket windows on the right. From there, a paved approach leads to the spectator portal. A football monument marks the plaza, and a separate eastern path leads to the planned player facilities and fan shop.
+Amirabbas Entezari (40231006) and Mahan Zavari (40231027) are building a football stadium on CityLab's double plot SP-1 + SP-2 (160 × 100 m). The red-and-white Allianz Arena-inspired shell wraps an open pitch and two seating tiers. The street entrance has a شهر فرش billboard on the left and ticket windows on the right. From there, a paved approach leads to the spectator portal. A football monument marks the plaza. The east side has a walk-in fan shop with three jersey designs, a scarf, caps and a display ball, plus a parking lot with 12 marked spaces.
 
 ## Setup
 
@@ -19,14 +19,14 @@ The checker writes a JSON report and four screenshots under `build/check/`.
 
 ## Phase 1 report
 
-The [Phase 1 handout](../../docs/phases/phase1-build-the-plot.pdf) defines the requirements below. The [architecture note](ARCHITECTURE.md) records dimensions, paths and implementation checkpoints. The latest CityLab check passed with 88,742 of 100,000 vertices, an open 10 m gate, and zero failures or warnings. The lint check also passed.
+The [Phase 1 handout](../../docs/phases/phase1-build-the-plot.pdf) defines the requirements below. The [architecture note](ARCHITECTURE.md) records dimensions, paths and implementation checkpoints. The latest CityLab check passed with 90,545 of 100,000 vertices, an open 10 m gate, and zero failures or warnings. The lint check also passed.
 
-![Labeled plot plan showing the stadium, gate, ticket booth, billboard, monument, and reserved building sites](report/plot-plan.png)
+![Labeled plot plan showing the stadium, gate, ticket booth, billboard, monument, fan shop, and 12-space parking lot](report/plot-plan.png)
 
 | Phase 1 minimum | Current scene | Implementation |
 | --- | --- | --- |
-| Ground and paths | Ground covers 160 × 100 m. Paved routes reach the stadium, booth and both reserved sites. The 20 × 20 m empty-area limit still needs verification. | [`drawLandscape`](src/Landscape.cpp), [`makeStadiumLayout`](src/StadiumLayout.cpp) |
-| Four main structures with at least eight components each, one taller than 8 m or with two storeys | Two built. The 24 m stadium has more than eight components, including its façade bands, roof, supports, canopy and seating. The ticket booth draws 26 pieces including two signs. Player facilities and the fan shop are reserved sites. | [`StadiumZone::draw`](src/MyZone.cpp), [`drawTicketOffice`](src/Facilities.cpp) |
+| Ground and paths | Ground covers 160 × 100 m. Paved routes reach the stadium, booth, fan shop and parking lot. The 20 × 20 m empty-area limit still needs verification. | [`drawLandscape`](src/Landscape.cpp), [`makeStadiumLayout`](src/StadiumLayout.cpp) |
+| Four main structures with at least eight components each, one taller than 8 m or with two storeys | Three buildings are modeled. The 24 m stadium has more than eight components. The booth has 26 pieces, and the fan shop includes walls, roof, fascia, display bays, merchandise and an interior counter. A fourth main structure remains outstanding. | [`StadiumZone::draw`](src/MyZone.cpp), [`drawTicketOffice` and `drawFanShop`](src/Facilities.cpp) |
 | Street-visible landmark at least 4 m tall, with at least five components | The football sits at a center height of 4.21 m above the plot on a five-piece plinth. | [`drawMonument`](src/Landscape.cpp) |
 | Translation, rotation and scaling, including at least three nonuniformly scaled parts and a non-Y rotation | Roof supports use separate width, height and length scale factors on every beam. The entrance canopy rotates about X and the football rotates about Z. | [`drawStadiumRoof`](src/Roof.cpp), [`drawMonument`](src/Landscape.cpp) |
 | Two rotations about off-center pivots | One implemented. The entrance canopy tilts 12° about its hinge at stadium-local (0, 4.8, 37.6) m. | [`drawStadiumRoof`](src/Roof.cpp) |
@@ -80,6 +80,10 @@ Each seat inherits the stadium, section and row transforms. The stadium transfor
 
 ![Street-facing شهر فرش billboard on two steel posts](report/billboard.png)
 
+| Fan shop | Parking lot |
+| --- | --- |
+| ![Fan shop with an open entry between jersey and merchandise displays](report/fan-shop.png) | ![Overhead view of the 12 marked stalls and central aisle](report/parking.png) |
+
 The scene and experiment images use CityLab's screenshot command with fixed camera poses. In the interactive viewer, **F12** saves the current view.
 
 ## Review benchmarks
@@ -104,4 +108,4 @@ Amirabbas built the stadium shell, roof, seating and grounds. Mahan implemented 
 
 The project uses CityLab's template and SDK. Allianz Arena, Munich is the architectural reference. The ticket office sign uses Vazirmatn, and the billboard uses the supplied شهر فرش artwork. [Allianz Arena interior reference](https://allianz-arena.com/de/galleries/2018/bauarbeiten-sommer-2018_3) · [Bundled font licence](../../tools/staff/fonts/README.md) · [Billboard artwork](assets/shahr-farsh-billboard.png)
 
-Codex assisted with bootstrapping, selected geometry, the ticket booth and entrance billboard, CityLab validation, and the Phase 1 report and transform captures.
+Codex assisted with bootstrapping, selected geometry, the ticket booth, entrance billboard, fan shop and parking lot, CityLab validation, and the Phase 1 report and transform captures.

@@ -8,3 +8,4 @@ textures, and the whole team folder must stay under 15 MB.
 | --- | --- | --- |
 | [Ticket office sign](ticket-office-sign.png) | Bilingual sign on the ticket booth | Typeset with CityLab's bundled [Vazirmatn font](../../../tools/staff/fonts/README.md) |
 | [شهر فرش](shahr-farsh-billboard.png) | Street-facing billboard beside the stadium gate | Supplied reference artwork, 893 × 531 pixels |
+| [Fan shop sign](fan-shop-sign.png) | Red fascia above the fan shop entry | Team artwork typeset in DejaVu Sans Bold |

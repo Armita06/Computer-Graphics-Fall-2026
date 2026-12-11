@@ -15,6 +15,7 @@ struct Footprint {
 
 inline constexpr glm::vec2 ticketOfficeSize{3.4f, 5.2f};
 inline constexpr glm::vec2 entranceBillboardSize{5.6f, 0.62f};
+inline constexpr glm::vec2 fanShopSize{16.0f, 10.0f};
 
 struct SeatPlacement {
     int id;  // Deterministic index in the generated bowl layout.
@@ -56,7 +57,6 @@ inline constexpr int roof = 7000;
 inline constexpr int landscape = 8000;
 inline constexpr int pitch = 6000;
 inline constexpr int crowd = 10000;
-inline constexpr int playerFacilities = 8000;
 inline constexpr int commercialBuildings = 7000;
 inline constexpr int target = 80000;
 inline constexpr int limit = 100000;
@@ -88,13 +88,13 @@ struct StadiumLayout {
     std::vector<SeatPlacement> seats;
 
     // Buildings and pedestrian routes are plot-local.
-    Footprint playerFacilities;
+    Footprint parking;
     Footprint ticketOffice;
     Footprint entranceBillboard;
     Footprint fanShop;
     Footprint monument;
     Footprint gateClearance;
-    std::array<Footprint, 8> paths;
+    std::array<Footprint, 6> paths;
     Footprint playerRoute;
 };
 
