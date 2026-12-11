@@ -544,16 +544,17 @@ private:
     };
 
     struct RightProp {
-    float x{0.0f};
-    float y{0.0f};
-    float z{0.0f};
-    float w{1.5f};
-    float h{1.1f};
-    float d{1.5f};
-    float yawDeg{0.0f};
-    bool hasUmbrella{false};
-    bool isPlanter{false};
-};
+        float x{0.0f};
+        float y{0.0f};
+        float z{0.0f};
+        float w{1.5f};
+        float h{1.1f};
+        float d{1.5f};
+        float yawDeg{0.0f};
+        int row{1};
+        bool hasUmbrella{false};
+        bool isPlanter{false};
+    };
 
     enum class PropKind { Bench, TableSet, PineTree, CypressTree, Flower };
 
@@ -700,13 +701,12 @@ private:
     void generateRightSideProps() {
         const float roadRightEdge = kRoadHalfW;  // +3.5 m
         const float grassBandWidth = halfW_ - roadRightEdge;
-        if (grassBandWidth < 6.0f) return;
+        if (grassBandWidth < 7.0f) return;
 
-        // Further from the dirt road on the +x grass strip
-        const float patioX = roadRightEdge + std::min(5.2f, grassBandWidth * 0.45f);
-        const float planterX = roadRightEdge + 1.1f;
+        // Row 1 closer to the road; Row 2 further +x toward the cafe side
+        const float row1X = roadRightEdge + std::min(4.8f, grassBandWidth * 0.40f);
+        const float row2X = roadRightEdge + std::min(8.6f, grassBandWidth * 0.68f);
 
-        // Fewer tables and much wider spacing along z
         const float startZ = halfD_ - 20.0f;
         const float endZ = -halfD_ + 20.0f;
         const float stepZ = 11.0f;
@@ -714,21 +714,41 @@ private:
         uint32_t rng = 135791u;
         int idx = 0;
         for (float z = startZ; z >= endZ; z -= stepZ, ++idx) {
-            const float jitterX = randFloat(rng, -0.25f, 0.25f);
-            const float yaw = randFloat(rng, -15.0f, 15.0f);
+            // First row table
+            const float jitter1 = randFloat(rng, -0.25f, 0.25f);
+            const float yaw1 = randFloat(rng, -14.0f, 14.0f);
+            if (isClearForRightProp(row1X + jitter1, z, 1.8f)) {
+                RightProp t1;
+                t1.x = row1X + jitter1;
+                t1.y = kGroundY;
+                t1.z = z;
+                t1.w = 2.8f;
+                t1.h = 1.15f;
+                t1.d = 2.0f;
+                t1.yawDeg = yaw1;
+                t1.row = 1;
+                t1.hasUmbrella = (idx % 2 == 0);
+                t1.isPlanter = false;
+                rightProps_.push_back(t1);
+            }
 
-            if (isClearForRightProp(patioX + jitterX, z, 1.8f)) {
-                RightProp tableProp;
-                tableProp.x = patioX + jitterX;
-                tableProp.y = kGroundY;
-                tableProp.z = z;
-                tableProp.w = 2.8f;
-                tableProp.h = 1.15f;
-                tableProp.d = 2.0f;
-                tableProp.yawDeg = yaw;
-                tableProp.hasUmbrella = (idx % 2 == 0);
-                tableProp.isPlanter = false;
-                rightProps_.push_back(tableProp);
+            // Second row table shifted by half a step along z so it sits in the gap
+            const float z2 = z - stepZ * 0.5f;
+            const float jitter2 = randFloat(rng, -0.25f, 0.25f);
+            const float yaw2 = randFloat(rng, -14.0f, 14.0f);
+            if (z2 >= endZ && isClearForRightProp(row2X + 2.0 + jitter2, z2, 1.8f)) {
+                RightProp t2;
+                t2.x = row2X + 2.0 + jitter2;
+                t2.y = kGroundY;
+                t2.z = z2;
+                t2.w = 2.8f;
+                t2.h = 1.15f;
+                t2.d = 2.0f;
+                t2.yawDeg = yaw2;
+                t2.row = 2;
+                t2.hasUmbrella = (idx % 2 == 1);
+                t2.isPlanter = false;
+                rightProps_.push_back(t2);
             }
         }
     }
