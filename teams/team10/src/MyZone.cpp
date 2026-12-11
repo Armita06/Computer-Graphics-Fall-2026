@@ -17,7 +17,6 @@ constexpr float kGroundY = 0.01f;
 constexpr float kDirtRoadY = 0.02f;
 constexpr float kDirtRoadWidth = 7.0f;
 constexpr float kRoadHalfW = kDirtRoadWidth * 0.5f;  // 3.5 m
-constexpr int kPebbleCount = 0;
 
 struct RgbColor {
     float r;
@@ -576,36 +575,7 @@ private:
     std::vector<LeftProp> leftProps_;
     std::vector<RightProp> rightProps_;
 
-    void drawSmallPebbles(const PlotInfo& plot) const {
-        const float maxOffsetX = kDirtRoadWidth * 0.5f - 0.35f;
-        const float halfDepth = plot.depth * 0.5f - 1.5f;
-
-        for (int i = 0; i < kPebbleCount; ++i) {
-            const uint32_t base = static_cast<uint32_t>(i) * 747796405U + 2891336453U;
-            const float rx = hash01(base + 1U);
-            const float rz = hash01(base + 2U);
-            const float rs = hash01(base + 3U);
-            const float ry = hash01(base + 4U);
-
-            const float px = (rx * 2.0f - 1.0f) * maxOffsetX;
-            const float pz = (rz * 2.0f - 1.0f) * halfDepth;
-
-            const float radius = 0.08f + rs * 0.12f;
-            const float flattenY = 0.25f + ry * 0.20f;
-            const float yawDeg = hash01(base + 5U) * 360.0f;
-
-            const RgbColor& col = kPebblePalette[i % 4];
-            glColor3f(col.r, col.g, col.b);
-
-            glPushMatrix();
-            glTranslatef(px, kDirtRoadY + radius * flattenY * 0.45f, pz);
-            glRotatef(yawDeg, 0.0f, 1.0f, 0.0f);
-            glScalef(1.15f, flattenY, 0.85f);
-            shapes::sphere(radius, 6, 4);
-            glPopMatrix();
-        }
-    }
-
+    
     void drawGroundAndRoad(const PlotInfo& plot) const {
         glColor3f(0.14f, 0.30f, 0.10f);
         glPushMatrix();
@@ -618,8 +588,6 @@ private:
         glTranslatef(0.0f, kDirtRoadY, 0.0f);
         shapes::plane(kDirtRoadWidth, plot.depth);
         glPopMatrix();
-
-        drawSmallPebbles(plot);
     }
 
     void addBoxCollider(float cx, float minY, float cz, float sx, float sy, float sz) {
