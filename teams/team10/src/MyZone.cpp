@@ -485,6 +485,19 @@ void drawFlowerCluster(float x, float z, uint32_t& rng) {
     
 }
 
+void drawFirewoodStack(float cx, float baseY, float cz) {
+    // Bottom layer: 3 horizontal split logs side-by-side along X
+    drawBox(cx, baseY + 0.07f, cz - 0.22f, 1.15f, 0.14f, 0.16f, kTrunkBrown);
+    drawBox(cx, baseY + 0.07f, cz,          1.15f, 0.14f, 0.16f, kCafe2Wood);
+    drawBox(cx, baseY + 0.07f, cz + 0.22f, 1.15f, 0.14f, 0.16f, kTrunkBrown);
+
+    // Second layer: 2 slightly shorter logs stacked on top
+    drawBox(cx, baseY + 0.21f, cz - 0.11f, 1.00f, 0.14f, 0.16f, kCafe2Wood);
+    drawBox(cx, baseY + 0.21f, cz + 0.11f, 1.00f, 0.14f, 0.16f, kTrunkBrown);
+
+    // Top log
+    drawBox(cx, baseY + 0.35f, cz,          0.85f, 0.14f, 0.16f, kCafe2Wood);
+}
 void drawRightCafeBuilding(float centerZ, int cafeStyle, Color3 wallCol, Color3 trimCol, Color3 accentCol, const char* signText) {
     const float minX = 22.5f;
     const float maxX = 36.5f;
@@ -514,10 +527,10 @@ void drawRightCafeBuilding(float centerZ, int cafeStyle, Color3 wallCol, Color3 
     drawBox(minX, 0.45f, centerZ + 6.1f, 0.24f, 0.90f, 9.2f, wallCol);
     drawBox(minX, 3.45f, centerZ, 0.30f, 1.10f, depthZ, trimCol);
 
-    // Tilted front awning facing -x toward the tables
+    // Tilted front awning facing -x (shorter z span and lower/clearer pivot so it won't clip trim or hoods)
     glPushMatrix();
-    rotateAroundPoint(minX - 0.15f, 3.05f, centerZ, 15.0f, 0.0f, 0.0f, 1.0f);
-    drawBox(minX - 1.05f, 3.05f, centerZ, 1.90f, 0.08f, depthZ - 1.0f, accentCol);
+    rotateAroundPoint(minX - 0.10f, 2.82f, centerZ, 18.0f, 0.0f, 0.0f, 1.0f);
+    drawBox(minX - 0.95f, 2.82f, centerZ, 1.75f, 0.08f, depthZ - 3.6f, accentCol);
     glPopMatrix();
 
     // Roof slab & parapet
@@ -527,18 +540,20 @@ void drawRightCafeBuilding(float centerZ, int cafeStyle, Color3 wallCol, Color3 
     // Sign facing -x toward the outdoor tables
     drawText3x5FacingMinusX(signText, minX - 0.20f, 3.82f, centerZ - 4.2f, 0.12f, 0.06f, kDarkCream);
 
-    // Interior service counter near back (+x) wall & 4 indoor tables
+    // Interior service counter near back (+x) wall & 8 indoor table-and-chair sets
     drawBox(maxX - 3.0f, 0.55f, centerZ, 1.30f, 1.10f, 6.8f, accentCol);
     drawBox(maxX - 3.0f, 1.12f, centerZ, 1.45f, 0.08f, 7.0f, kDarkCream);
-    for (float dz : {-7.5f, -3.5f, 3.5f, 7.5f}) {
-        drawTableAndChairs(midX - 1.5f, 0.04f, centerZ + dz, kDarkCream, trimCol, accentCol);
+    for (float tx : {midX - 4.2f, midX - 1.4f}) {
+        for (float dz : {-7.5f, -3.5f, 3.5f, 7.5f}) {
+            drawTableAndChairs(tx, 0.04f, centerZ + dz, kDarkCream, trimCol, accentCol);
+        }
     }
 
     if (cafeStyle == 1) {
-        // ROASTED BEANS: twin window hoods, roaster drum + stack inside
+        // ROASTED BEANS: twin window hoods clear of the front awning, roaster drum + stack inside
         for (float wz : {centerZ - 6.1f, centerZ + 6.1f}) {
-            drawBox(minX - 0.55f, 2.95f, wz, 1.10f, 0.10f, 4.4f, accentCol);
-            drawBox(minX - 1.05f, 2.75f, wz, 0.10f, 0.45f, 4.4f, trimCol);
+            drawBox(minX - 0.85f, 3.18f, wz, 1.20f, 0.09f, 3.8f, accentCol);
+            drawBox(minX - 1.40f, 2.98f, wz, 0.09f, 0.40f, 3.8f, trimCol);
         }
         drawCylinder(maxX - 3.0f, 1.16f, centerZ - 2.2f, 0.52f, 0.90f, 8, kMetalDark);
         drawCylinder(maxX - 3.0f, 2.06f, centerZ - 2.2f, 0.16f, 1.50f, 6, trimCol);
@@ -569,9 +584,13 @@ void drawRightCafeBuilding(float centerZ, int cafeStyle, Color3 wallCol, Color3 
                 }
             }
         }
+        
 
         // Campfire farther from the cafe (-x), dark ring (no white), and stacked wood logs
         const float fireX = minX - 7.4f;
+        // Neat stacked firewood logs beside the campfire area (clear of fire ring and tables)
+        drawFirewoodStack(fireX, 0.02f, centerZ - 2.6f);
+        drawFirewoodStack(fireX, 0.02f, centerZ + 2.6f);
         drawCylinder(fireX, 0.03f, centerZ, 1.25f, 0.06f, 8, kMetalDark);
         drawBox(fireX - 0.34f, 0.17f, centerZ - 0.10f, 0.95f, 0.16f, 0.18f, kTrunkBrown);
         drawBox(fireX + 0.30f, 0.17f, centerZ + 0.12f, 0.95f, 0.16f, 0.18f, kTrunkBrown);
@@ -608,6 +627,7 @@ public:
         rightProps_.clear();
         generateLeftSideProps();
         generateRightSideProps();
+        generateRightSideTrees();
         registerColliders();
 
         for (const auto& box : colliders_) {
@@ -708,6 +728,13 @@ private:
     std::vector<LeftProp> leftProps_;
     std::vector<RightProp> rightProps_;
 
+    struct RightTree {
+        bool isPine{true};
+        float x{0.0f};
+        float z{0.0f};
+        float scale{1.2f};
+    };
+    std::vector<RightTree> rightTrees_;
     
     void drawGroundAndRoad(const PlotInfo& plot) const {
         glColor3f(0.14f, 0.30f, 0.10f);
@@ -753,13 +780,15 @@ private:
     }
 
     void generateLeftSideProps() {
+        leftProps_.clear();
+
         const float cafe1Trees[][3] = {
             {-28.0f, 12.5f, 1.35f},
             {-9.0f,  23.0f, 1.20f},
         };
         for (int i = 0; i < 2; ++i) {
-            leftProps_.push_back({(i % 2 == 0) ? PropKind::PineTree : PropKind::CypressTree, cafe1Trees[i][0],
-                                  cafe1Trees[i][1], cafe1Trees[i][2], false});
+            leftProps_.push_back({(i % 2 == 0) ? PropKind::PineTree : PropKind::CypressTree,
+                                  cafe1Trees[i][0], cafe1Trees[i][1], cafe1Trees[i][2], false});
         }
 
         uint32_t rng = 987654u;
@@ -768,35 +797,69 @@ private:
         int placedTrees = 0;
         int placedFlowers = 0;
 
-        for (int attempt = 0; attempt < 260; ++attempt) {
-            float x = randFloat(rng, -38.0f, -5.2f);
+        for (int attempt = 0; attempt < 500; ++attempt) {
+            float x = randFloat(rng, -38.5f, -5.2f);
             float z = randFloat(rng, -47.5f, 47.5f);
             if (!isClearForLeftProp(x, z, 1.6f)) continue;
 
-            if (placedBenches < 3) {
-                leftProps_.push_back({PropKind::Bench, x, z, 2.2f, (attempt % 2 == 0)});
+            if (placedBenches < 7) {
+                bool tooClose = false;
+                for (const auto& existing : leftProps_) {
+                    float dx = existing.x - x;
+                    float dz = existing.z - z;
+                    if (dx * dx + dz * dz < 3.4f * 3.4f) {
+                        tooClose = true;
+                        break;
+                    }
+                }
+                if (tooClose) continue;
+
+                leftProps_.push_back({PropKind::Bench, x, z, 2.2f, (placedBenches % 2 == 0)});
                 ++placedBenches;
-            } else if (placedSets < 2) {
+            } else if (placedSets < 6) {
+                bool tooClose = false;
+                for (const auto& existing : leftProps_) {
+                    float dx = existing.x - x;
+                    float dz = existing.z - z;
+                    if (dx * dx + dz * dz < 3.8f * 3.8f) {
+                        tooClose = true;
+                        break;
+                    }
+                }
+                if (tooClose) continue;
+
                 leftProps_.push_back({PropKind::TableSet, x, z, 1.0f, false});
                 ++placedSets;
-            } else if (placedTrees < 4) {
+            } else if (placedTrees < 8) {
+                bool tooClose = false;
+                for (const auto& existing : leftProps_) {
+                    float dx = existing.x - x;
+                    float dz = existing.z - z;
+                    float minDist = (existing.kind == PropKind::PineTree || existing.kind == PropKind::CypressTree)
+                                        ? 5.5f
+                                        : 3.2f;
+                    if (dx * dx + dz * dz < minDist * minDist) {
+                        tooClose = true;
+                        break;
+                    }
+                }
+                if (tooClose) continue;
+
                 float sc = randFloat(rng, 1.15f, 1.65f);
                 leftProps_.push_back(
                     {(placedTrees % 2 == 0) ? PropKind::PineTree : PropKind::CypressTree, x, z, sc, false});
                 ++placedTrees;
-            } else if (placedFlowers < 6) {
-                bool nearSeating = false;
+            } else if (placedFlowers < 14) {
+                bool nearProp = false;
                 for (const auto& existing : leftProps_) {
-                    if (existing.kind == PropKind::Bench || existing.kind == PropKind::TableSet) {
-                        float dx = existing.x - x;
-                        float dz = existing.z - z;
-                        if (dx * dx + dz * dz < 2.6f * 2.6f) {
-                            nearSeating = true;
-                            break;
-                        }
+                    float dx = existing.x - x;
+                    float dz = existing.z - z;
+                    if (dx * dx + dz * dz < 2.4f * 2.4f) {
+                        nearProp = true;
+                        break;
                     }
                 }
-                if (nearSeating) continue;
+                if (nearProp) continue;
                 leftProps_.push_back({PropKind::Flower, x, z, 1.0f, false});
                 ++placedFlowers;
             } else {
@@ -804,7 +867,6 @@ private:
             }
         }
     }
-
     bool isClearForRightProp(float x, float z, float margin) const {
         if (x < kRoadHalfW + margin || x > halfW_ - margin) return false;
         if (z < -halfD_ + margin || z > halfD_ - margin) return false;
@@ -866,8 +928,70 @@ private:
         }
     }
 
+    bool isClearForRightTree(float x, float z, float margin) const {
+        if (x < kRoadHalfW + margin || x > halfW_ - margin) return false;
+        if (z < -halfD_ + margin || z > halfD_ - margin) return false;
+
+        // Keep clear of the 3 right-side cafe buildings (x in [19.5, 37.5], z around 30, 0, -30)
+        for (float cz : {30.0f, 0.0f, -30.0f}) {
+            if (x > 19.0f && x < 37.5f && std::abs(z - cz) < 12.2f) return false;
+        }
+
+        // Keep clear of Campfire Cafe porch posts & outdoor campfire ring
+        if (x > 13.2f && x < 22.8f && std::abs(z) < 10.5f) return false;
+
+        // Keep clear of right-side patio table sets
+        for (const auto& prop : rightProps_) {
+            float dx = prop.x - x;
+            float dz = prop.z - z;
+            if (dx * dx + dz * dz < 3.6f * 3.6f) return false;
+        }
+        return true;
+    }
+
+    void generateRightSideTrees() {
+        rightTrees_.clear();
+        const float fixedRightTrees[][4] = {
+            // {isPine (1/0), x, z, scale}
+            {1.0f, 14.5f,  43.0f, 1.30f},
+            {0.0f, 15.0f,  15.5f, 1.20f},
+            {0.0f, 15.0f, -15.5f, 1.25f},
+            {1.0f, 14.5f, -43.0f, 1.35f},
+        };
+        for (const auto& ft : fixedRightTrees) {
+            if (isClearForRightTree(ft[1], ft[2], 1.2f)) {
+                rightTrees_.push_back({ft[0] > 0.5f, ft[1], ft[2], ft[3]});
+            }
+        }
+
+        uint32_t rng = 551122u;
+        int placed = 0;
+        for (int attempt = 0; attempt < 180 && placed < 4; ++attempt) {
+            float x = randFloat(rng, 6.2f, 18.5f);
+            float z = randFloat(rng, -46.0f, 46.0f);
+            if (!isClearForRightTree(x, z, 1.6f)) continue;
+
+            bool tooClose = false;
+            for (const auto& existing : rightTrees_) {
+                float dx = existing.x - x;
+                float dz = existing.z - z;
+                if (dx * dx + dz * dz < 6.5f * 6.5f) {
+                    tooClose = true;
+                    break;
+                }
+            }
+            if (tooClose) continue;
+
+            rightTrees_.push_back({(placed % 2 == 0), x, z, randFloat(rng, 1.10f, 1.50f)});
+            ++placed;
+        }
+    }
+
     void registerColliders() {
         colliders_.clear();
+        for (const auto& tree : rightTrees_) {
+            addBoxCollider(tree.x, 0.0f, tree.z, 0.90f * tree.scale, 2.2f, 0.90f * tree.scale);
+        }
         // --- Cafe 1 (Front-left: x in [-37.5, -22.5], z in [16, 44]) ---
         addBoxCollider(-37.4f, 0.0f, 30.0f, 0.3f, 3.1f, 28.0f);
         addBoxCollider(-30.0f, 0.0f, 43.9f, 15.0f, 3.1f, 0.3f);
@@ -978,8 +1102,10 @@ private:
             addBoxCollider(22.5f, 0.0f, cz - 6.15f, 0.35f, 4.0f, 9.7f);   // Front (-x) left of door
             addBoxCollider(22.5f, 0.0f, cz + 6.15f, 0.35f, 4.0f, 9.7f);   // Front (-x) right of door
             addBoxCollider(33.5f, 0.0f, cz, 1.45f, 1.15f, 7.0f);          // Interior counter
-            for (float dz : {-7.5f, -3.5f, 3.5f, 7.5f}) {
-                addBoxCollider(28.0f, 0.0f, cz + dz, 1.30f, 0.85f, 2.35f);
+            for (float tx : {25.3f, 28.0f}) {
+                for (float dz : {-7.5f, -3.5f, 3.5f, 7.5f}) {
+                    addBoxCollider(tx, 0.0f, cz + dz, 1.30f, 0.85f, 2.35f);
+                }
             }
             if (cz > 20.0f) {
                 // Roasted Beans: full counter/roaster footprint
@@ -994,6 +1120,8 @@ private:
                     addBoxCollider(17.9f, 0.0f, cz + pz, 0.45f, 3.00f, 0.45f);
                 }
                 addBoxCollider(15.1f, 0.0f, cz, 2.50f, 0.90f, 2.50f);
+                addBoxCollider(15.1f, 0.0f, cz - 2.6f, 1.25f, 0.55f, 0.70f);
+                addBoxCollider(15.1f, 0.0f, cz + 2.6f, 1.25f, 0.55f, 0.70f);
             }
             if (cz < -20.0f) {
                 // Cozy Corner: front-corner post
@@ -1008,6 +1136,15 @@ private:
         buildCafe2Opaque();
         buildCanopyPavilion();
         buildLeftSideEnvironment();
+        
+        for (const auto& tree : rightTrees_) {
+            if (tree.isPine) {
+                drawPineTree(tree.x, tree.z, tree.scale);
+            } else {
+                drawCypressTree(tree.x, tree.z, tree.scale);
+            }
+        }
+
         for (size_t i = 0; i < rightProps_.size(); ++i) {
             const auto& prop = rightProps_[i];
             glPushMatrix();
@@ -1054,6 +1191,7 @@ private:
         drawRightCafeBuilding( 30.0f, 1, kDarkCream, kTimber,     kCrimson,   "ROASTED BEANS");
         drawRightCafeBuilding(  0.0f, 2, kCafe2Wood, kCanopyDark, kDarkGreen, "CAMPFIRE CAFE");
         drawRightCafeBuilding(-30.0f, 3, kDarkCream, kCanopyDark, kCrimson,   "THE COZY CORNER");
+        
     }
 
     void buildCafe1Opaque() {
