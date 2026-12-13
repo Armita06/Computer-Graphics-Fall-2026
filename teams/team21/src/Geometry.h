@@ -29,11 +29,10 @@ inline void emission(Color value) {
 }
 
 enum class Accent : GLubyte {
-    off, stone, clockBrow, dial, lens, entranceLens, pavilionWall, pavilionTrim, water, ground, count
+    off, stone, clockBrow, dial, lens, entranceLens, pavilionWall, pavilionTrim, water
 };
 
 struct Appearance {
-    bool useLists;
     bool night;
 };
 
@@ -42,17 +41,11 @@ constexpr float accentStrength(Accent accent) {
     return strengths[static_cast<GLubyte>(accent)];
 }
 
-inline void callAppearance(Accent accent) {
-    const auto offset = static_cast<GLubyte>(accent);
-    glCallLists(1, GL_UNSIGNED_BYTE, &offset);
-}
-
 inline void glow(const Appearance& appearance, Accent accent) {
-    if (appearance.useLists) callAppearance(accent);
-    else if (appearance.night) emission(warmWhite(accentStrength(accent)));
+    if (appearance.night) emission(warmWhite(accentStrength(accent)));
 }
 
-inline void box(float x, float y, float z, float w, float h, float d, Color finish) {
+inline void boxFaces(float x, float y, float z, float w, float h, float d) {
     // All coordinates are in the parent's frame. These untextured details
     // can submit their six faces without a stack operation for every box.
     const float left = x - w / 2, right = x + w / 2;
@@ -68,12 +61,16 @@ inline void box(float x, float y, float z, float w, float h, float d, Color fini
     constexpr int faces[6][4] = {
         {0, 1, 2, 3}, {5, 4, 7, 6}, {1, 5, 6, 2}, {4, 0, 3, 7}, {3, 2, 6, 7}, {4, 5, 1, 0},
     };
-    color(finish);
-    glBegin(GL_QUADS);
     for (int face = 0; face < 6; ++face) {
         glNormal3fv(normals[face]);
         for (int point : faces[face]) glVertex3fv(corners[point]);
     }
+}
+
+inline void box(float x, float y, float z, float w, float h, float d, Color finish) {
+    color(finish);
+    glBegin(GL_QUADS);
+    boxFaces(x, y, z, w, h, d);
     glEnd();
 }
 

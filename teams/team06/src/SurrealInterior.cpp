@@ -216,7 +216,7 @@ void narrowingGallery() {
     const auto tile = [&](int column,int row) {
         const float u=static_cast<float>(column)/columns, v=static_cast<float>(row)/rows;
         const float trough=std::exp(-std::pow((u-0.62f)/0.23f,2));
-        const float left=-9.2f+7.2f*v, right=10.95f;
+        const float left=-9.2f+7.2f*v, right=9.2f-7.2f*v;
         const float warped=(u-0.5f)*(1-0.24f*std::sin(kPi*v)*trough*4*u*(1-u))+0.5f;
         const float x=left+(right-left)*warped;
         const float bend=2.7f*std::sin(kPi*u)*trough*std::sin(2*kPi*v);
@@ -240,7 +240,7 @@ void narrowingGallery() {
         const float v=std::clamp(t+chevron/depth,0.0f,1.0f);
         const float height=5.8f-2.6f*v-1.20f*std::sin(kPi*v)*(1-std::pow(2*u-1,2));
         const float left=-9.2f+7.2f*v;
-        return Vec{left+(10.95f-left)*u,height,-depth*v};
+        return Vec{left+(-2*left)*u,height,-depth*v};
     };
     glBegin(GL_QUADS);
     for(int band=0;band<bands;++band) {
@@ -264,9 +264,9 @@ void narrowingGallery() {
     block({0.85f,3.2f,-17.55f},{21.55f,6.4f,0.25f},kBlack);
     block({0.85f,6.5f,-9.55f},{21.55f,0.20f,19.7f},kBlack);
     // The shell edges share the floor boundary; no open cracks show the gallery.
-    block({4.475f,1.42f,-17.35f},{3.6f,2.84f,0.15f},kBlack);
-    block({4.475f,1.30f,-17.24f},{1.12f,2.60f,0.10f},kRed*0.60f);
-    block({4.835f,1.22f,-17.16f},{0.06f,0.06f,0.06f},palette::bronze);
+    block({0,1.42f,-17.35f},{3.6f,2.84f,0.15f},kBlack);
+    block({0,1.30f,-17.24f},{1.12f,2.60f,0.10f},kRed*0.60f);
+    block({0.36f,1.22f,-17.16f},{0.06f,0.06f,0.06f},palette::bronze);
 }
 
 void texturedBlock(const Vec& center, const Vec& size, GLuint texture, float repeats) {

@@ -38,10 +38,9 @@ void vertex(ProfilePoint point, float z) {
     glVertex3f(point.x, point.y, z);
 }
 
-// Caps for the clock brow are closed. Window trim terminates inside the masonry.
+// Emit cap quads. Clock brows are closed, and window trim ends inside the masonry.
 void archCap(float inner, float outer, float spring, float depth, int segments, bool wallMounted = false) {
     const float back = wallMounted ? embeddedBack : 0;
-    glBegin(GL_QUADS);
     for (int i = 0; i < segments; ++i) {
         const auto a = archPoint(i, inner, spring, segments);
         const auto b = archPoint(i + 1, inner, spring, segments);
@@ -69,7 +68,6 @@ void archCap(float inner, float outer, float spring, float depth, int segments, 
             vertex(left, back); vertex(right, back); vertex(right, depth); vertex(left, depth);
         }
     }
-    glEnd();
 }
 
 void archedOpening(bool doorway, int segments) {
@@ -86,10 +84,8 @@ void archedOpening(bool doorway, int segments) {
     glBegin(GL_QUADS);
     glVertex3f(-inner, 0, 0.025f); glVertex3f(inner, 0, 0.025f);
     glVertex3f(inner, spring, 0.025f); glVertex3f(-inner, spring, 0.025f);
-    glEnd();
     color(trim);
     archCap(inner, outer, spring, depth, segments, true);
-    glBegin(GL_QUADS);
     for (float side : {-1.0f, 1.0f}) {
         const float left = side < 0 ? -outer : inner;
         const float right = side < 0 ? -inner : outer;
@@ -99,13 +95,11 @@ void archedOpening(bool doorway, int segments) {
         surface({right, 0, depth}, {right, 0, embeddedBack},
                 {right, spring, embeddedBack}, {right, spring, depth});
     }
-    glEnd();
-    box(0, 0, 0.12f, 1.52f, 0.14f, 0.34f, trim);
+    boxFaces(0, 0, 0.12f, 1.52f, 0.14f, 0.34f);
     // Mullions lie on the glazing and only need their exposed front faces.
     color(baseStone);
     glNormal3f(0, 0, 1);
     constexpr float front = 0.055f;
-    glBegin(GL_QUADS);
     glVertex3f(-0.025f, 0, front); glVertex3f(0.025f, 0, front);
     glVertex3f(0.025f, spring + 0.32f, front); glVertex3f(-0.025f, spring + 0.32f, front);
     if (!doorway) {
@@ -506,10 +500,14 @@ void dialBrow(const Appearance& appearance) {
     glTranslatef(0, 0.09f, -0.02f);
     glow(appearance, Accent::clockBrow);
     color(dialStone);
+    glBegin(GL_QUADS);
     archCap(1.76f, 2.22f, 0, 0.21f, 16);
+    glEnd();
     glTranslatef(0, 0, -0.04f);
     color(trim);
+    glBegin(GL_QUADS);
     archCap(2.23f, 2.41f, 0, 0.24f, 16);
+    glEnd();
     glow(appearance, Accent::off);
     color({0.43f, 0.38f, 0.28f});
     glNormal3f(0, 0, 1);

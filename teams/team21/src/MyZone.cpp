@@ -34,28 +34,12 @@ void drawSquare(const citylab::PlotInfo& plot) {
     rectangle(0, path, 37, plot.width - 8, 5.5f, paving);
     rectangle(0, path, -23, plot.width - 30, 7, paving);
     for (float side : {-1.0f, 1.0f}) {
-    drawSidePaths(side, halfWidth, halfDepth, plot.depth);
+        drawSidePaths(side, halfWidth, halfDepth, plot.depth);
     }
     rectangle(0, path, -44, plot.width - 8, 3.2f, paving);
 }
 
-constexpr GLuint appearanceListCount = static_cast<GLuint>(Accent::count);
-constexpr GLsizei listCount = 1 + 2 * appearanceListCount;
-
-void compileAppearanceLists(GLuint base, bool night) {
-    for (GLuint i = 0; i < appearanceListCount; ++i) {
-        const auto accent = static_cast<Accent>(i);
-        glNewList(base + i, GL_COMPILE);
-
-        if (accent == Accent::ground) {
-            drawGardenGroundAccents(night);
-        } else if (night) {
-            emission(warmWhite(accentStrength(accent)));
-        }
-
-        glEndList();
-    }
-}
+constexpr GLsizei listCount = 2;
 
 }  // namespace
 
@@ -73,10 +57,12 @@ public:
         scenery_ = glGenLists(listCount);
         if (scenery_ == 0) return;
 
-        compileAppearanceLists(scenery_ + 1, false);
-        compileAppearanceLists(scenery_ + 1 + appearanceListCount, true);
+        // Record complete day and night frames so each draw replays a flat list.
         glNewList(scenery_, GL_COMPILE);
-        drawScenery(ctx.plot(), {true, false});
+        drawScenery(ctx.plot(), {false});
+        glEndList();
+        glNewList(scenery_ + 1, GL_COMPILE);
+        drawScenery(ctx.plot(), {true});
         glEndList();
     }
 
@@ -87,11 +73,9 @@ public:
     void draw(const citylab::Context& ctx) const override {
         if (night_) enableNightLights();
         if (scenery_ != 0) {
-            // The one geometry list resolves its appearance slots against this base.
-            glListBase(scenery_ + 1 + (night_ ? appearanceListCount : 0));
-            glCallList(scenery_);
+            glCallList(scenery_ + (night_ ? 1 : 0));
         } else {
-            drawScenery(ctx.plot(), {false, night_});
+            drawScenery(ctx.plot(), {night_});
         }
     }
 

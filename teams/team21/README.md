@@ -93,7 +93,9 @@ For the parent-frame test, I changed only the palace root translation from `(0, 
 
 ### Static geometry display list · 3 points
 
-`CivicSquareZone::init` in [MyZone.cpp](src/MyZone.cpp) compiles all modeled geometry in a single list. Each production frame calls the same geometry list once. Small separately compiled appearance slots hold the emission settings and ground-light effects. The city clock selects the slot bank through `glListBase`. The two appearances share one copy of the modeled geometry. Every `glNewList` is closed before the next list is compiled.
+`CivicSquareZone::init` in [MyZone.cpp](src/MyZone.cpp) compiles the full static scene into a daytime list and a nighttime list. Both use the same modeling functions. Each frame calls one complete list, with the time of day selecting which one. The daytime list contains no lighting sublist calls. The night list records the emissive trim and ground-light effects, and the four night lights are set in `draw()` in the current camera frame.
+
+Each arched opening now draws its arch glazing in one triangle fan and its lower glazing, trim, sill, and mullions in one quad batch. That reduces the number of primitive batches per opening from six to two while preserving the modeled surfaces. See `archedOpening` in [Palace.cpp](src/Palace.cpp).
 
 Both 90-frame measurements used Mesa llvmpipe with two worker threads (`LP_NUM_THREADS=2`) at the same CityLab check settings.
 
@@ -102,7 +104,9 @@ Both 90-frame measurements used Mesa llvmpipe with two worker threads (`LP_NUM_T
 | Direct geometry calls | 7.35 ms | 16.66 ms | 37,641 |
 | Static geometry list | 6.70 ms | 15.16 ms | 37,641 |
 
-The display list reduced submission time and left the geometry count unchanged. The local software renderer was still above CityLab’s 6 ms advisory threshold. The F3 overlay shows an individual frame, so the 90-frame checker is used for the timing comparison. [F3 with direct calls](report/stats-direct.png) · [F3 with the display list](report/stats-compiled.png)
+The original display list reduced submission time and left the geometry count unchanged. The F3 overlay shows an individual frame, so the 90-frame checker is used for the timing comparison. [F3 with direct calls](report/stats-direct.png) · [F3 with the original display list](report/stats-compiled.png)
+
+In two matched follow-up runs on Mesa llvmpipe, the original list averaged 4.64 ms and the revised lists averaged 4.23 ms. The revised runs both passed without warnings, each counted 37,641 daytime triangle corners, and all four checker screenshots matched pixel for pixel.
 
 ### Custom matrix for the rain canopies · 2 points
 
@@ -158,6 +162,15 @@ Adjacent rotated profiles form 14 × 24 quads. The surface closes at both axis e
 | ![Matching warm-white lighting on the tower and palace wings](report/night.png) | ![Illuminated clock brow, arched window gallery, and roof lantern](report/crown.png) |
 
 The [oblique aerial view](report/wings.png) shows the roof seams and the turn in each wing. The [dial close-up](report/dial.png) shows the Roman numerals and carved surround. The [courtyard day view](report/yard.png) shows the sundial and flower islands. The [courtyard night view](report/courtyard.png) shows the illuminated route through the square. The gate, overhead, and landmark views were captured with F12 from fixed camera poses. The overhead view was cropped and labeled after capture. The other views show details under day and night lighting.
+
+## Team contributions
+
+- **Amin Rezaeeyan** modeled the Sa’at Tower, municipal palace, and civic pavilions, developed the square’s lighting, and assembled the Phase 1 report and screenshots.
+- **Amirreza Daneshvar** refined the side paths, roof seams, and clock numeral spacing, reorganized the flower, tree, and fountain geometry, and updated the palace and garden collision bounds.
+
+## AI tools
+
+We used OpenAI Codex to interpret the project brief, assist with writing and refactoring the C++ and OpenGL modeling code, run CityLab verification and investigate draw performance, and help prepare the README.
 
 ## Sources
 

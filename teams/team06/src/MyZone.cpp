@@ -243,7 +243,7 @@ void surrealInterior(const Colliders& hall, const InteriorImages& images) {
     {
         MatrixFrame portrait;
         glTranslatef(0,3.4f,-12.06f);
-        framedImage(images.lynch,4.1f*823.0f/1024.0f,4.1f);
+        framedImage(images.lynch,4.1f*657.0f/1024.0f,4.1f);
     }
     {
         MatrixFrame illusion;
@@ -251,6 +251,8 @@ void surrealInterior(const Colliders& hall, const InteriorImages& images) {
         narrowingGallery();
     }
     facetedCeiling();
+    solid(hall,{0,kFloor+0.08f,-6.0f},{3.5f,0.16f,1.25f},ink);
+    hall.box({0,kFloor+2.0f,-6.0f},{3.5f,4.0f,0.65f});
     // Short overlapping boxes follow the tapered walls and low ceiling.
     for(int i=0;i<24;++i) {
         const float t=(i+0.5f)/24.0f, halfWidth=9.2f-7.2f*t;
@@ -836,6 +838,7 @@ public:
         if (images_.wallpaper) glDeleteTextures(1, &images_.wallpaper);
         if (images_.carpet) glDeleteTextures(1, &images_.carpet);
         if (images_.ceiling) glDeleteTextures(1, &images_.ceiling);
+        if (images_.mirror) glDeleteTextures(1, &images_.mirror);
     }
 
     void init(Context& context) override {
@@ -845,7 +848,8 @@ public:
         images_.wallpaper = makeBackroomsTexture(context,0);
         images_.carpet = makeBackroomsTexture(context,1);
         images_.ceiling = makeBackroomsTexture(context,2);
-        if (!images_.lynch || !images_.wallpaper || !images_.carpet || !images_.ceiling)
+        images_.mirror = makeMirrorMap(context,images_.lynch);
+        if (!images_.lynch || !images_.wallpaper || !images_.carpet || !images_.ceiling || !images_.mirror)
             throw std::runtime_error("An interior texture could not be created or loaded");
         scenery_ = glGenLists(1);
         if (scenery_) glNewList(scenery_, GL_COMPILE);
@@ -856,6 +860,11 @@ public:
     void draw(const Context& context) const override {
         if (scenery_) glCallList(scenery_);
         else drawSite(context.plot(), nullptr, images_);
+        MatrixFrame sculpture;
+        kHall.apply();
+        constexpr Vec location{0,kFloor+0.16f,-6.0f};
+        glTranslatef(location.x,location.y,location.z);
+        mirrorSculpture(images_.mirror,context.frame().cameraPosition-kHall.position-location);
     }
 
 private:

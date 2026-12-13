@@ -65,12 +65,15 @@ void framedImage(GLuint texture, float width, float height);
 void wallVortex();
 void facetedCeiling();
 void texturedBlock(const Vec& center, const Vec& size, GLuint texture, float repeats);
+GLuint makeMirrorMap(citylab::Context& context, GLuint portrait);
+void mirrorSculpture(GLuint texture, const Vec& camera);
 
 struct InteriorImages {
     GLuint lynch = 0;
     GLuint wallpaper = 0;
     GLuint carpet = 0;
     GLuint ceiling = 0;
+    GLuint mirror = 0;
 };
 
 }  // namespace team06

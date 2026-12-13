@@ -695,12 +695,7 @@ void drawSquareGarden(const Appearance& appearance) {
         glEnd();
         glPopMatrix();
     }
-    if (appearance.useLists) callAppearance(Accent::ground);
-    else drawGroundAccents(appearance.night);
-}
-
-void drawGardenGroundAccents(bool night) {
-    drawGroundAccents(night);
+    drawGroundAccents(appearance.night);
 }
 
 void addGardenColliders(citylab::Context& ctx) {
