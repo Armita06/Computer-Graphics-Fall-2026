@@ -18,28 +18,6 @@ constexpr float kDirtRoadY = 0.02f;
 constexpr float kDirtRoadWidth = 7.0f;
 constexpr float kRoadHalfW = kDirtRoadWidth * 0.5f;  // 3.5 m
 
-struct RgbColor {
-    float r;
-    float g;
-    float b;
-};
-
-constexpr RgbColor kPebblePalette[4] = {
-    {0.46f, 0.34f, 0.22f},
-    {0.52f, 0.48f, 0.42f},
-    {0.38f, 0.29f, 0.20f},
-    {0.64f, 0.56f, 0.44f},
-};
-
-float hash01(uint32_t seed) {
-    seed ^= seed >> 16;
-    seed *= 0x7feb352dU;
-    seed ^= seed >> 15;
-    seed *= 0x846ca68bU;
-    seed ^= seed >> 16;
-    return static_cast<float>(seed & 0x00FFFFFFU) / static_cast<float>(0x01000000U);
-}
-
 struct Color3 {
     float r;
     float g;
@@ -378,53 +356,11 @@ void drawCafeTable(Color3 topCol) {
 
 void rotateAroundPoint(float px, float py, float pz,
                        float angleDeg, float ax, float ay, float az) {
-    glTranslatef(px, py, pz);
-    glRotatef(angleDeg, ax, ay, az);
-    glTranslatef(-px, -py, -pz);
+    glTranslatef(px, py, pz);        // T(p): translate pivot point p to origin
+    glRotatef(angleDeg, ax, ay, az); // R: rotate around axis
+    glTranslatef(-px, -py, -pz);     // T(-p): translate pivot point p back
 }
 
-void drawGrassTableSet(bool withUmbrella, int variantIdx) {
-    const Color3 tablePalette[3] = {kDarkCream, kCafe2Wood, kStonePathColor};
-    const Color3 seatPalette[3]  = {kTimber, kDarkGreen, kCrimson};
-    const Color3 backPalette[3]  = {kDarkGreen, kTimber, kDarkCream};
-
-    const Color3 topCol  = tablePalette[variantIdx % 3];
-    const Color3 seatCol = seatPalette[(variantIdx + 1) % 3];
-    const Color3 backCol = backPalette[(variantIdx + 2) % 3];
-
-    drawCafeTable(topCol);
-
-    // Four chairs spaced outside the 1.65 x 1.15 tabletop so none clip inside
-    const float chairPlacements[4][4] = {
-        {-1.12f, -0.28f,  90.0f, 0.0f},
-        {-1.12f,  0.28f,  90.0f, 0.0f},
-        { 1.12f, -0.28f, -90.0f, 0.0f},
-        { 1.12f,  0.28f, -90.0f, 0.0f},
-    };
-
-    for (const auto& cp : chairPlacements) {
-        glPushMatrix();
-        glTranslatef(cp[0], 0.0f, cp[1]);
-        glRotatef(cp[2], 0.0f, 1.0f, 0.0f);
-        drawCafeChair(seatCol, backCol);
-        glPopMatrix();
-    }
-
-    if (withUmbrella) {
-        glColor3f(kTrunkBrown.r, kTrunkBrown.g, kTrunkBrown.b);
-        glPushMatrix();
-        glTranslatef(0.0f, 1.25f, -0.75f);
-        shapes::box(0.07f, 2.50f, 0.07f);
-        glPopMatrix();
-
-        glColor3f(backCol.r, backCol.g, backCol.b);
-        glPushMatrix();
-        rotateAroundPoint(0.0f, 2.45f, -0.75f, 16.0f, 1.0f, 0.0f, 0.0f);
-        glTranslatef(0.0f, 2.45f, 0.0f);
-        shapes::box(2.20f, 0.06f, 1.90f);
-        glPopMatrix();
-    }
-}
 
 void drawTableAndChairs(float cx, float y, float cz, Color3 tableTop, Color3 seatColor, Color3 backrestColor) {
     drawCylinder(cx, y, cz, 0.07f, 0.72f, 6, kTimber);
@@ -498,114 +434,127 @@ void drawFirewoodStack(float cx, float baseY, float cz) {
     // Top log
     drawBox(cx, baseY + 0.35f, cz,          0.85f, 0.14f, 0.16f, kCafe2Wood);
 }
-void drawRightCafeBuilding(float centerZ, int cafeStyle, Color3 wallCol, Color3 trimCol, Color3 accentCol, const char* signText) {
+void drawRightCafeBuilding(float centerZ, float yawDeg, int cafeStyle, Color3 wallCol, Color3 trimCol, Color3 accentCol, const char* signText) {
     const float minX = 22.5f;
     const float maxX = 36.5f;
     const float midX = (minX + maxX) * 0.5f;  // 29.5f
     const float widthX = maxX - minX;         // 14.0f
+    const float halfW = widthX * 0.5f;        // 7.0f
     const float depthZ = 22.0f;
-    const float minZ = centerZ - depthZ * 0.5f;
-    const float maxZ = centerZ + depthZ * 0.5f;
+    const float halfD = depthZ * 0.5f;        // 11.0f
     const float wallH = 4.0f;
 
-    // Stone entrance apron facing -x toward the tables
-    drawBox(minX - 1.35f, 0.03f, centerZ, 2.7f, 0.06f, depthZ + 1.2f, kStonePathColor);
-
-    // Parquet interior floor
-    drawParquetFloor(minX + 0.15f, maxX - 0.15f, minZ + 0.15f, maxZ - 0.15f, 0.03f);
-
-    // Back (+x) and side (+z / -z) walls
-    drawBox(maxX, wallH * 0.5f, centerZ, 0.26f, wallH, depthZ, wallCol);
-    drawBox(midX, wallH * 0.5f, maxZ, widthX, wallH, 0.26f, wallCol);
-    drawBox(midX, wallH * 0.5f, minZ, widthX, wallH, 0.26f, wallCol);
-
-    // Front (-x) wall pillars framing the doorway and storefront windows
-    for (float pz : {minZ + 0.15f, centerZ - 4.8f, centerZ - 1.3f, centerZ + 1.3f, centerZ + 4.8f, maxZ - 0.15f}) {
-        drawBox(minX, wallH * 0.5f, pz, 0.28f, wallH, 0.28f, trimCol);
-    }
-    drawBox(minX, 0.45f, centerZ - 6.1f, 0.24f, 0.90f, 9.2f, wallCol);
-    drawBox(minX, 0.45f, centerZ + 6.1f, 0.24f, 0.90f, 9.2f, wallCol);
-    drawBox(minX, 3.45f, centerZ, 0.30f, 1.10f, depthZ, trimCol);
-
-    // Tilted front awning facing -x (shorter z span and lower/clearer pivot so it won't clip trim or hoods)
+    // =========================================================================
+    // LEVEL 1: Building Root Coordinate Frame (translate + rotate whole cafe)
+    // =========================================================================
     glPushMatrix();
-    rotateAroundPoint(minX - 0.10f, 2.82f, centerZ, 18.0f, 0.0f, 0.0f, 1.0f);
-    drawBox(minX - 0.95f, 2.82f, centerZ, 1.75f, 0.08f, depthZ - 3.6f, accentCol);
+    glTranslatef(midX, 0.0f, centerZ);
+    glRotatef(yawDeg, 0.0f, 1.0f, 0.0f);
+
+    // -------------------------------------------------------------------------
+    // LEVEL 2A: Structural Shell & Exterior Frame (relative to Building Root)
+    // -------------------------------------------------------------------------
+    glPushMatrix();
+    glTranslatef(0.0f, 0.0f, 0.0f);
+
+    // Level 3 (Leaves 1-5): Apron, back wall, side walls, header
+    drawBox(-halfW - 1.35f, 0.03f, 0.0f, 2.7f, 0.06f, depthZ + 1.2f, kStonePathColor);
+    drawBox(halfW, wallH * 0.5f, 0.0f, 0.26f, wallH, depthZ, wallCol);
+    drawBox(0.0f, wallH * 0.5f, halfD, widthX, wallH, 0.26f, wallCol);
+    drawBox(0.0f, wallH * 0.5f, -halfD, widthX, wallH, 0.26f, wallCol);
+    drawBox(-halfW, 3.45f, 0.0f, 0.30f, 1.10f, depthZ, trimCol);
+
+    // Level 3 (Leaves 6-13): Front pillars and knee walls
+    for (float pz : {-halfD + 0.15f, -4.8f, -1.3f, 1.3f, 4.8f, halfD - 0.15f}) {
+        drawBox(-halfW, wallH * 0.5f, pz, 0.28f, wallH, 0.28f, trimCol);
+    }
+    drawBox(-halfW, 0.45f, -6.1f, 0.24f, 0.90f, 9.2f, wallCol);
+    drawBox(-halfW, 0.45f,  6.1f, 0.24f, 0.90f, 9.2f, wallCol);
+
+    // Level 3 (Leaves 14-16): Tilted front awning (T(p)*R*T(-p)) + roof slab + parapet
+    glPushMatrix();
+    rotateAroundPoint(-halfW - 0.10f, 2.82f, 0.0f, 18.0f, 0.0f, 0.0f, 1.0f);
+    drawBox(-halfW - 0.95f, 2.82f, 0.0f, 1.75f, 0.08f, depthZ - 3.6f, accentCol);
     glPopMatrix();
 
-    // Roof slab & parapet
-    drawBox(midX - 0.2f, wallH + 0.18f, centerZ, widthX + 0.9f, 0.36f, depthZ + 0.8f, trimCol);
-    drawBox(midX, wallH + 0.65f, centerZ, widthX - 1.2f, 0.60f, depthZ - 1.6f, accentCol);
+    drawBox(-0.2f, wallH + 0.18f, 0.0f, widthX + 0.9f, 0.36f, depthZ + 0.8f, trimCol);
+    drawBox(0.0f, wallH + 0.65f, 0.0f, widthX - 1.2f, 0.60f, depthZ - 1.6f, accentCol);
 
-    // Sign facing -x toward the outdoor tables
-    drawText3x5FacingMinusX(signText, minX - 0.20f, 3.82f, centerZ - 4.2f, 0.12f, 0.06f, kDarkCream);
+    // Sign facing -x in local coordinates
+    drawText3x5FacingMinusX(signText, -halfW - 0.20f, 3.82f, -4.2f, 0.12f, 0.06f, kDarkCream);
+    glPopMatrix();  // End Level 2A
 
-    // Interior service counter near back (+x) wall & 8 indoor table-and-chair sets
-    drawBox(maxX - 3.0f, 0.55f, centerZ, 1.30f, 1.10f, 6.8f, accentCol);
-    drawBox(maxX - 3.0f, 1.12f, centerZ, 1.45f, 0.08f, 7.0f, kDarkCream);
-    for (float tx : {midX - 4.2f, midX - 1.4f}) {
+    // -------------------------------------------------------------------------
+    // LEVEL 2B: Interior Floor, Counter & Dining Frame (relative to Building Root)
+    // -------------------------------------------------------------------------
+    glPushMatrix();
+    glTranslatef(0.0f, 0.03f, 0.0f);
+
+    drawParquetFloor(-halfW + 0.15f, halfW - 0.15f, -halfD + 0.15f, halfD - 0.15f, 0.0f);
+
+    // Level 3 (Leaves 17-18): Service counter base and top
+    drawBox(halfW - 3.0f, 0.52f, 0.0f, 1.30f, 1.10f, 6.8f, accentCol);
+    drawBox(halfW - 3.0f, 1.09f, 0.0f, 1.45f, 0.08f, 7.0f, kDarkCream);
+
+    // Level 3 (Leaves 19-26+): 8 indoor table-and-chair sets (each set = 12 leaf shapes)
+    for (float tx : {-4.2f, -1.4f}) {
         for (float dz : {-7.5f, -3.5f, 3.5f, 7.5f}) {
-            drawTableAndChairs(tx, 0.04f, centerZ + dz, kDarkCream, trimCol, accentCol);
+            drawTableAndChairs(tx, 0.01f, dz, kDarkCream, trimCol, accentCol);
         }
     }
 
+    // Cafe-specific interior/porch details in local building coordinates
     if (cafeStyle == 1) {
-        // ROASTED BEANS: twin window hoods clear of the front awning, roaster drum + stack inside
-        for (float wz : {centerZ - 6.1f, centerZ + 6.1f}) {
-            drawBox(minX - 0.85f, 3.18f, wz, 1.20f, 0.09f, 3.8f, accentCol);
-            drawBox(minX - 1.40f, 2.98f, wz, 0.09f, 0.40f, 3.8f, trimCol);
+        for (float wz : {-6.1f, 6.1f}) {
+            drawBox(-halfW - 0.85f, 3.15f, wz, 1.20f, 0.09f, 3.8f, accentCol);
+            drawBox(-halfW - 1.40f, 2.95f, wz, 0.09f, 0.40f, 3.8f, trimCol);
         }
-        drawCylinder(maxX - 3.0f, 1.16f, centerZ - 2.2f, 0.52f, 0.90f, 8, kMetalDark);
-        drawCylinder(maxX - 3.0f, 2.06f, centerZ - 2.2f, 0.16f, 1.50f, 6, trimCol);
-        drawBox(maxX - 3.0f, 1.38f, centerZ + 2.0f, 0.80f, 0.44f, 1.25f, kTrunkBrown);
+        drawCylinder(halfW - 3.0f, 1.13f, -2.2f, 0.52f, 0.90f, 8, kMetalDark);
+        drawCylinder(halfW - 3.0f, 2.03f, -2.2f, 0.16f, 1.50f, 6, trimCol);
+        drawBox(halfW - 3.0f, 1.35f, 2.0f, 0.80f, 0.44f, 1.25f, kTrunkBrown);
     } else if (cafeStyle == 2) {
-        // CAMPFIRE CAFE: uses the default entrance apron (no stacked porch), porch roof, 1-person tables, outer fire
-        const float porchRoofX = minX - 2.4f;
+        const float porchRoofX = -halfW - 2.4f;
         const float porchRoofW = 4.8f;
-        const float porchSpanZ = depthZ - 2.2f;  // 19.8f along z
+        const float porchSpanZ = depthZ - 2.2f;
 
-        // Porch roof & support posts
-        drawBox(porchRoofX, 2.95f, centerZ, porchRoofW, 0.12f, porchSpanZ, trimCol);
-        for (float pz : {minZ + 1.6f, maxZ - 1.6f}) {
-            drawBox(minX - 4.6f, 1.50f, pz, 0.24f, 3.0f, 0.24f, kTrunkBrown);
+        drawBox(porchRoofX, 2.92f, 0.0f, porchRoofW, 0.12f, porchSpanZ, trimCol);
+        for (float pz : {-halfD + 1.6f, halfD - 1.6f}) {
+            drawBox(-halfW - 4.6f, 1.47f, pz, 0.24f, 3.0f, 0.24f, kTrunkBrown);
         }
 
-        // 1-person tables closer to the building front (-x), clear of the doorway at centerZ
-        for (float tz : {centerZ - 7.5f, centerZ - 4.0f, centerZ + 4.0f, centerZ + 7.5f}) {
-            const float tableX = minX - 1.15f;
-            drawCylinder(tableX, 0.06f, tz, 0.06f, 0.72f, 6, kTimber);
-            drawBox(tableX, 0.78f, tz, 0.95f, 0.06f, 0.95f, kDarkCream);
-            // Single chair on the -x side facing the table
-            drawBox(tableX - 0.68f, 0.48f, tz, 0.44f, 0.06f, 0.44f, trimCol);
-            drawBox(tableX - 0.88f, 0.76f, tz, 0.06f, 0.48f, 0.44f, accentCol);
+        for (float tz : {-7.5f, -4.0f, 4.0f, 7.5f}) {
+            const float tableX = -halfW - 1.15f;
+            drawCylinder(tableX, 0.03f, tz, 0.06f, 0.72f, 6, kTimber);
+            drawBox(tableX, 0.75f, tz, 0.95f, 0.06f, 0.95f, kDarkCream);
+            drawBox(tableX - 0.68f, 0.45f, tz, 0.44f, 0.06f, 0.44f, trimCol);
+            drawBox(tableX - 0.88f, 0.73f, tz, 0.06f, 0.48f, 0.44f, accentCol);
             for (float lx : {-0.84f, -0.52f}) {
                 for (float lz : {-0.18f, 0.18f}) {
-                    drawBox(tableX + lx, 0.26f, tz + lz, 0.05f, 0.44f, 0.05f, kTimber);
+                    drawBox(tableX + lx, 0.23f, tz + lz, 0.05f, 0.44f, 0.05f, kTimber);
                 }
             }
         }
-        
 
-        // Campfire farther from the cafe (-x), dark ring (no white), and stacked wood logs
-        const float fireX = minX - 7.4f;
-        // Neat stacked firewood logs beside the campfire area (clear of fire ring and tables)
-        drawFirewoodStack(fireX, 0.02f, centerZ - 2.6f);
-        drawFirewoodStack(fireX, 0.02f, centerZ + 2.6f);
-        drawCylinder(fireX, 0.03f, centerZ, 1.25f, 0.06f, 8, kMetalDark);
-        drawBox(fireX - 0.34f, 0.17f, centerZ - 0.10f, 0.95f, 0.16f, 0.18f, kTrunkBrown);
-        drawBox(fireX + 0.30f, 0.17f, centerZ + 0.12f, 0.95f, 0.16f, 0.18f, kTrunkBrown);
-        drawBox(fireX, 0.21f, centerZ - 0.26f, 0.20f, 0.16f, 0.95f, kTrunkBrown);
-        drawBox(fireX, 0.21f, centerZ + 0.26f, 0.20f, 0.16f, 0.95f, kTrunkBrown);
-        drawBox(fireX - 0.12f, 0.35f, centerZ, 0.75f, 0.15f, 0.17f, kTrunkBrown);
-        drawBox(fireX + 0.12f, 0.37f, centerZ + 0.06f, 0.17f, 0.15f, 0.75f, kTrunkBrown);
-        drawBox(fireX, 0.51f, centerZ, 0.36f, 0.34f, 0.36f, {0.95f, 0.42f, 0.12f});
-        drawBox(fireX, 0.71f, centerZ, 0.18f, 0.26f, 0.18f, {0.98f, 0.78f, 0.20f});
+        const float fireX = -halfW - 7.4f;
+        drawFirewoodStack(fireX, -0.01f, -2.6f);
+        drawFirewoodStack(fireX, -0.01f,  2.6f);
+        drawCylinder(fireX, 0.0f, 0.0f, 1.25f, 0.06f, 8, kMetalDark);
+        drawBox(fireX - 0.34f, 0.14f, -0.10f, 0.95f, 0.16f, 0.18f, kTrunkBrown);
+        drawBox(fireX + 0.30f, 0.14f,  0.12f, 0.95f, 0.16f, 0.18f, kTrunkBrown);
+        drawBox(fireX, 0.18f, -0.26f, 0.20f, 0.16f, 0.95f, kTrunkBrown);
+        drawBox(fireX, 0.18f,  0.26f, 0.20f, 0.16f, 0.95f, kTrunkBrown);
+        drawBox(fireX - 0.12f, 0.32f, 0.0f, 0.75f, 0.15f, 0.17f, kTrunkBrown);
+        drawBox(fireX + 0.12f, 0.34f, 0.06f, 0.17f, 0.15f, 0.75f, kTrunkBrown);
+        drawBox(fireX, 0.48f, 0.0f, 0.36f, 0.34f, 0.36f, {0.95f, 0.42f, 0.12f});
+        drawBox(fireX, 0.68f, 0.0f, 0.18f, 0.26f, 0.18f, {0.98f, 0.78f, 0.20f});
     } else if (cafeStyle == 3) {
-        // THE COZY CORNER: raised non-flickering rug and corner post
-        drawBox(midX - 1.5f, 0.052f, centerZ, 5.2f, 0.016f, 12.0f, accentCol);
-        drawBox(minX - 2.2f, 1.55f, minZ + 1.1f, 0.26f, 3.10f, 0.26f, trimCol);
-        drawBox(minX - 2.2f, 3.15f, minZ + 1.1f, 0.65f, 0.35f, 0.65f, accentCol);
+        drawBox(-1.5f, 0.022f, 0.0f, 5.2f, 0.016f, 12.0f, accentCol);
+        drawBox(-halfW - 2.2f, 1.52f, -halfD + 1.1f, 0.26f, 3.10f, 0.26f, trimCol);
+        drawBox(-halfW - 2.2f, 3.12f, -halfD + 1.1f, 0.65f, 0.35f, 0.65f, accentCol);
     }
+
+    glPopMatrix();  // End Level 2B
+    glPopMatrix();  // End Level 1 (Building Root)
 }
 
 }  // namespace
@@ -703,9 +652,7 @@ private:
         float h{1.1f};
         float d{1.5f};
         float yawDeg{0.0f};
-        int row{1};
         bool hasUmbrella{false};
-        bool isPlanter{false};
     };
 
     enum class PropKind { Bench, TableSet, PineTree, CypressTree, Flower };
@@ -760,8 +707,9 @@ private:
     void drawAnimatedDoor(float x, float bottomY, float centerZ, float width, float height, Color3 color) const {
         const float hingeZ = centerZ - width * 0.5f;
         glPushMatrix();
-        glTranslatef(x, bottomY, hingeZ);
-        glRotatef(-doorAngle_, 0.0f, 1.0f, 0.0f);
+        glTranslatef(x, bottomY, hingeZ);               // T(p): move door hinge p to origin
+        glRotatef(-doorAngle_, 0.0f, 1.0f, 0.0f);       // R: rotate door leaf around hinge axis
+        glTranslatef(0.0f, 0.0f, 0.0f);                 // T(-p): local door leaf already starts at hinge (0,0,0)
         drawBox(0.0f, height * 0.5f, width * 0.5f, 0.10f, height, width, color);
         drawBox(0.08f, height * 0.48f, width * 0.85f, 0.05f, 0.35f, 0.06f, kDarkCream);
         glPopMatrix();
@@ -787,9 +735,15 @@ private:
             {-9.0f,  23.0f, 1.20f},
         };
         for (int i = 0; i < 2; ++i) {
-            leftProps_.push_back({(i % 2 == 0) ? PropKind::PineTree : PropKind::CypressTree,
-                                  cafe1Trees[i][0], cafe1Trees[i][1], cafe1Trees[i][2], false});
+            if (isClearForLeftProp(cafe1Trees[i][0], cafe1Trees[i][1], 1.2f)) {
+                leftProps_.push_back({(i % 2 == 0) ? PropKind::PineTree : PropKind::CypressTree,
+                                      cafe1Trees[i][0], cafe1Trees[i][1], cafe1Trees[i][2], false});
+            }
         }
+
+        const float maxLeftX = -5.2f;
+        const float minLeftX = std::min(-38.5f, -halfW_ + 1.5f);
+        const float spanZ = std::max(0.0f, halfD_ - 2.5f);
 
         uint32_t rng = 987654u;
         int placedBenches = 0;
@@ -798,8 +752,8 @@ private:
         int placedFlowers = 0;
 
         for (int attempt = 0; attempt < 500; ++attempt) {
-            float x = randFloat(rng, -38.5f, -5.2f);
-            float z = randFloat(rng, -47.5f, 47.5f);
+            float x = randFloat(rng, minLeftX, maxLeftX);
+            float z = randFloat(rng, -spanZ, spanZ);
             if (!isClearForLeftProp(x, z, 1.6f)) continue;
 
             if (placedBenches < 7) {
@@ -867,6 +821,7 @@ private:
             }
         }
     }
+
     bool isClearForRightProp(float x, float z, float margin) const {
         if (x < kRoadHalfW + margin || x > halfW_ - margin) return false;
         if (z < -halfD_ + margin || z > halfD_ - margin) return false;
@@ -901,9 +856,7 @@ private:
                 t1.h = 1.15f;
                 t1.d = 2.0f;
                 t1.yawDeg = yaw1;
-                t1.row = 1;
                 t1.hasUmbrella = (idx % 2 == 0);
-                t1.isPlanter = false;
                 rightProps_.push_back(t1);
             }
 
@@ -911,18 +864,16 @@ private:
             const float z2 = z - stepZ * 0.5f;
             const float jitter2 = randFloat(rng, -0.25f, 0.25f);
             const float yaw2 = randFloat(rng, -14.0f, 14.0f);
-            if (z2 >= endZ && isClearForRightProp(row2X + 2.0 + jitter2, z2, 1.8f)) {
+            if (z2 >= endZ && isClearForRightProp(row2X + 2.0f + jitter2, z2, 1.8f)) {
                 RightProp t2;
-                t2.x = row2X + 2.0 + jitter2;
+                t2.x = row2X + 2.0f + jitter2;
                 t2.y = kGroundY;
                 t2.z = z2;
                 t2.w = 2.8f;
                 t2.h = 1.15f;
                 t2.d = 2.0f;
                 t2.yawDeg = yaw2;
-                t2.row = 2;
                 t2.hasUmbrella = (idx % 2 == 1);
-                t2.isPlanter = false;
                 rightProps_.push_back(t2);
             }
         }
@@ -964,11 +915,15 @@ private:
             }
         }
 
+        const float minRightX = 6.2f;
+        const float maxRightX = std::max(minRightX, std::min(18.5f, halfW_ - 1.5f));
+        const float spanZ = std::max(0.0f, halfD_ - 4.0f);
+
         uint32_t rng = 551122u;
         int placed = 0;
         for (int attempt = 0; attempt < 180 && placed < 4; ++attempt) {
-            float x = randFloat(rng, 6.2f, 18.5f);
-            float z = randFloat(rng, -46.0f, 46.0f);
+            float x = randFloat(rng, minRightX, maxRightX);
+            float z = randFloat(rng, -spanZ, spanZ);
             if (!isClearForRightTree(x, z, 1.6f)) continue;
 
             bool tooClose = false;
@@ -1188,9 +1143,9 @@ private:
 
             glPopMatrix();
         }
-        drawRightCafeBuilding( 30.0f, 1, kDarkCream, kTimber,     kCrimson,   "ROASTED BEANS");
-        drawRightCafeBuilding(  0.0f, 2, kCafe2Wood, kCanopyDark, kDarkGreen, "CAMPFIRE CAFE");
-        drawRightCafeBuilding(-30.0f, 3, kDarkCream, kCanopyDark, kCrimson,   "THE COZY CORNER");
+        drawRightCafeBuilding( 30.0f, 0.0f, 1, kDarkCream, kTimber,     kCrimson,   "ROASTED BEANS");
+        drawRightCafeBuilding(  0.0f, 0.0f, 2, kCafe2Wood, kCanopyDark, kDarkGreen, "CAMPFIRE CAFE");
+        drawRightCafeBuilding(-30.0f, 0.0f, 3, kDarkCream, kCanopyDark, kCrimson,   "THE COZY CORNER");
         
     }
 
