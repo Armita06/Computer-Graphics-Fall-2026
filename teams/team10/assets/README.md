@@ -161,8 +161,8 @@ Hierarchical coordinate tree for **“bib” Café and its Patio Area**, showing
 ## 9. Member Contributions, External Resources & AI Usage
 
 * **Team Member Contributions:**
-  * **[Member 1 Name]:** Designed and implemented the left side of the plot ($X < 0$), including the two-story Café 1, **“bib” Café** (structure, parquet floor, hedged patio, umbrellas, and standing menu board), the central gazebo, procedural placement of trees/benches/flowers, door hinge animation logic, and AABB collider registration.
-  * **[Member 2 Name]:** Designed and implemented the right side of the plot ($X > 0$), including the three cafés (**“ROASTED BEANS”**, **“CAMPFIRE CAFE”**, and **“THE COZY CORNER”**), hierarchical outdoor table-and-chair assemblies (`drawCafeChair`, `drawCafeTable`), tilted canopies (`rotateAroundPoint`), and right-side foliage.
+  * **[Fatemeh Bahmanzadegan]:** Designed and implemented the left side of the plot ($X < 0$), including the two-story Café 1, **“bib” Café** (structure, parquet floor, hedged patio, umbrellas, and standing menu board), the central gazebo, procedural placement of trees/benches/flowers, door hinge animation logic, and AABB collider registration.
+  * **[Armita Farahnak]:** Designed and implemented the right side of the plot ($X > 0$), including the three cafés (**“ROASTED BEANS”**, **“CAMPFIRE CAFE”**, and **“THE COZY CORNER”**), hierarchical outdoor table-and-chair assemblies (`drawCafeChair`, `drawCafeTable`), tilted canopies (`rotateAroundPoint`), and right-side foliage.
 * **External Resources & AI Tools:**
   * Official OpenGL legacy matrix stack documentation (`glPushMatrix`, `glPopMatrix`, `glTranslatef`, `glRotatef`, `glScalef`) and the `CityLab` framework documentation.
   * **AI Assistant (Gemini):** Used to verify homogeneous transformation matrix calculations, structure the Markdown report checklist, and cross-check AABB collider bounds against rendered geometry , Translate
