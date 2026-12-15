@@ -23,5 +23,6 @@ struct StadiumGrounds {
 
 StadiumGrounds makeGrounds(const StadiumLayout& layout, citylab::Context& ctx);
 void drawLandscape(const StadiumLayout& layout, const StadiumGrounds& grounds);
+void buildFootball(Mesh& whitePanels, Mesh& blackPanels);
 
 }  // namespace team12

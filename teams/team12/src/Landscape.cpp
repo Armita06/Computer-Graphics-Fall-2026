@@ -32,7 +32,9 @@ void addBallPanel(Mesh& mesh, std::array<glm::vec3, N> corners) {
     }
 }
 
-void buildFootball(StadiumGrounds& grounds) {
+}  // namespace
+
+void buildFootball(Mesh& whitePanels, Mesh& blackPanels) {
     const float golden = (1.0f + std::sqrt(5.0f)) * 0.5f;
     const std::array<glm::vec3, 12> corners{{
         {0,-1,-golden}, {0,-1,golden}, {0,1,-golden}, {0,1,golden},
@@ -55,20 +57,22 @@ void buildFootball(StadiumGrounds& grounds) {
         const auto angle = [&](glm::vec3 v) { return std::atan2(glm::dot(v, up), glm::dot(v, right)); };
         std::sort(pentagon.begin(), pentagon.end(),
             [&](glm::vec3 lhs, glm::vec3 rhs) { return angle(lhs) < angle(rhs); });
-        addBallPanel(grounds.blackBallPanels, pentagon);
+        addBallPanel(blackPanels, pentagon);
 
         for (int b = a + 1; b < 12; ++b) {
             if (!adjacent(a, b)) continue;
             for (int c = b + 1; c < 12; ++c) {
                 if (!adjacent(a, c) || !adjacent(b, c)) continue;
                 const auto x = corners[a], y = corners[b], z = corners[c];
-                addBallPanel(grounds.whiteBallPanels, std::array<glm::vec3, 6>{
+                addBallPanel(whitePanels, std::array<glm::vec3, 6>{
                     truncate(x, y), truncate(y, x), truncate(y, z),
                     truncate(z, y), truncate(z, x), truncate(x, z)});
             }
         }
     }
 }
+
+namespace {
 
 void drawMonument(const StadiumLayout& layout, const StadiumGrounds& grounds) {
     const ScopedMatrix monument;
@@ -179,7 +183,7 @@ StadiumGrounds makeGrounds(const StadiumLayout& layout, citylab::Context& ctx) {
     const auto half = layout.monument.size * 0.46f;
     ctx.addCollider({monument.x - half.x, 0.0f, monument.y - half.y},
                     {monument.x + half.x, 3.0f, monument.y + half.y});
-    buildFootball(grounds);
+    buildFootball(grounds.whiteBallPanels, grounds.blackBallPanels);
     return grounds;
 }
 
