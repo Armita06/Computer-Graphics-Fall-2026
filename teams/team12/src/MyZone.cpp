@@ -1,5 +1,6 @@
 #include <citylab/CityLab.h>
 #include "Architecture.h"
+#include "BroadcastCamera.h"
 #include "Facilities.h"
 #include "Geometry.h"
 #include "Interior.h"
@@ -39,6 +40,7 @@ public:
         bowl_ = makeSeatingBowl(layout_, ctx);
         grounds_ = makeGrounds(layout_, ctx);
         facilities_ = makeFacilities(layout_, ctx);
+        crane_.init(layout_);
         floodlight_ = {0.0f, layout_.roofHeight - 3.0f, layout_.innerSize.y * 0.45f};
 
         groundsList_.compile([&] { drawGrounds(); });
@@ -48,6 +50,15 @@ public:
         bowlList_.compile([&] { drawSeatingBowl(bowl_); });
         interiorList_.compile([&] { drawInterior(); });
         pitchList_.compile([&] { drawPitch(layout_, pitch_); });
+        reset();
+    }
+
+    void update(const citylab::Frame& frame) override {
+        crane_.update(frame.time);
+    }
+
+    void reset() override {
+        crane_.reset();
     }
 
     void draw(const citylab::Context& ctx) const override {
@@ -63,6 +74,7 @@ public:
         roofSignLists_.draw(roof_, nightLight);
         bowlList_.draw([&] { drawSeatingBowl(bowl_); });
         interiorList_.draw([&] { drawInterior(); });
+        crane_.draw();
         // Pitch is last, so the floodlight affects the field and goals only.
         // CityLab restores the light state when it exits the zone.
         if (nightLight > 0.0f) {
@@ -90,6 +102,7 @@ private:
     SeatingBowl bowl_;
     StadiumGrounds grounds_;
     StadiumFacilities facilities_{};
+    BroadcastCamera crane_;
     glm::vec3 floodlight_{};
     DisplayList groundsList_;
     ArchitectureLists facadeLists_;
