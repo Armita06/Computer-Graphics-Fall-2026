@@ -46,7 +46,7 @@ public:
         roofList_.compile([&] { drawStadiumRoof(roof_); });
         roofSignLists_.compile(roof_);
         bowlList_.compile([&] { drawSeatingBowl(bowl_); });
-        interiorList_.compile([&] { drawStadiumInterior(interior_); });
+        interiorList_.compile([&] { drawInterior(); });
         pitchList_.compile([&] { drawPitch(layout_, pitch_); });
     }
 
@@ -62,7 +62,7 @@ public:
         roofList_.draw([&] { drawStadiumRoof(roof_); });
         roofSignLists_.draw(roof_, nightLight);
         bowlList_.draw([&] { drawSeatingBowl(bowl_); });
-        interiorList_.draw([&] { drawStadiumInterior(interior_); });
+        interiorList_.draw([&] { drawInterior(); });
         // Pitch is last, so the floodlight affects the field and goals only.
         // CityLab restores the light state when it exits the zone.
         if (nightLight > 0.0f) {
@@ -75,6 +75,11 @@ private:
     void drawGrounds() const {
         drawLandscape(layout_, grounds_);
         drawFacilities(layout_, facilities_);
+    }
+
+    void drawInterior() const {
+        drawStadiumInterior(interior_);
+        drawPlayerTunnel(layout_);
     }
 
     StadiumLayout layout_{};

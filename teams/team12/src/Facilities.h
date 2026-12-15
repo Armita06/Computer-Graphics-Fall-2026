@@ -12,5 +12,6 @@ struct StadiumFacilities {
 
 StadiumFacilities makeFacilities(const StadiumLayout& layout, citylab::Context& ctx);
 void drawFacilities(const StadiumLayout& layout, const StadiumFacilities& facilities);
+void drawPlayerTunnel(const StadiumLayout& layout);
 
 }  // namespace team12

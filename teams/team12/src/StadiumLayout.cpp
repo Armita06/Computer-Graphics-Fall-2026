@@ -65,7 +65,9 @@ StadiumLayout makeStadiumLayout(const citylab::PlotInfo& plot) {
     const float tunnelHalfWidth = 1.5f * scale;
     const float tunnelInnerX = layout.pitch.size.x * 0.5f + scale;
     layout.playerTunnel = rectangle(tunnelInnerX, shellX, tunnelZ - tunnelHalfWidth, tunnelZ + tunnelHalfWidth);
-    layout.playerRoute = rectangle(layout.stadiumCenter.x + shellX,
+    const float farTunnelEdge = (tunnelZ - tunnelHalfWidth) / outerRadii.y;
+    const float shellNearX = outerRadii.x * std::sqrt(1.0f - farTunnelEdge * farTunnelEdge);
+    layout.playerRoute = rectangle(layout.stadiumCenter.x + shellNearX,
                                    layout.parking.center.x - layout.parking.size.x * 0.5f,
                                    serviceZ - tunnelHalfWidth, serviceZ + tunnelHalfWidth);
     const float tunnelStart = std::asin((tunnelZ - tunnelHalfWidth) / outerRadii.y);

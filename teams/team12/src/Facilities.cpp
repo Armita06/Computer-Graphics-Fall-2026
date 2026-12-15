@@ -287,6 +287,19 @@ StadiumFacilities makeFacilities(const StadiumLayout& layout, citylab::Context& 
                             doorDirection * ((i + 0.5f) * operationsDoorWidth / 3.0f);
         addBoxCollider(ctx, operationsOrigin, operationsScale, {center, doorSegment, palette::facadeRed});
     }
+    const auto& tunnel = layout.playerTunnel;
+    const float tunnelScale = layout.outerSize.x / 112.0f;
+    const float wallThickness = 0.22f * tunnelScale;
+    for (float side : {-1.0f, 1.0f}) {
+        const float wallZ = tunnel.center.y + side * (tunnel.size.y + wallThickness) * 0.5f;
+        const float divider = 1.4f * tunnelScale;
+        addBoxCollider(ctx, layout.stadiumCenter, 1.0f,
+                       {{tunnel.center.x + divider, 1.46f, wallZ},
+                        {tunnel.size.x - 2.0f * divider, 2.92f, wallThickness}, palette::concrete});
+        addBoxCollider(ctx, layout.stadiumCenter, 1.0f,
+                       {{tunnel.center.x - 0.5f * tunnel.size.x + divider, 0.63f, wallZ},
+                        {2.0f * divider, 1.26f, wallThickness}, palette::steel});
+    }
     const citylab::TextureOptions signOptions{false, true, false};
     return {ctx.loadTexture("assets/ticket-office-sign.png", signOptions),
             ctx.loadTexture("assets/shahr-farsh-billboard.png", signOptions),
@@ -299,6 +312,32 @@ void drawFacilities(const StadiumLayout& layout, const StadiumFacilities& facili
     drawFanShop(layout.fanShop, facilities.fanShopSign);
     drawTicketOffice(layout.ticketOffice, facilities.ticketOfficeSign);
     drawEntranceBillboard(layout.entranceBillboard, facilities.entranceBillboardImage);
+}
+
+void drawPlayerTunnel(const StadiumLayout& layout) {
+    const auto& tunnel = layout.playerTunnel;
+    const float scale = layout.outerSize.x / 112.0f;
+    const float wallThickness = 0.22f * scale;
+    const float thresholdX = tunnel.center.x - 0.5f * tunnel.size.x;
+    const float roofLength = tunnel.size.x - 2.8f * scale;
+    const float roofX = tunnel.center.x + 1.4f * scale;
+    drawPad(tunnel, 0.121f, palette::concrete);
+    drawBox({roofX, 2.99f, tunnel.center.y}, {roofLength, 0.22f, tunnel.size.y + 2.0f * wallThickness},
+            palette::steel);
+    drawBox({thresholdX + 2.8f * scale, 2.85f, tunnel.center.y}, {0.18f * scale, 0.23f, tunnel.size.y},
+            palette::facadeRed);
+    for (float side : {-1.0f, 1.0f}) {
+        const float edge = tunnel.center.y + side * tunnel.size.y * 0.5f;
+        const float wallZ = edge + side * wallThickness * 0.5f;
+        drawBox({roofX, 1.46f, wallZ}, {roofLength, 2.92f, wallThickness}, palette::concrete);
+        drawBox({thresholdX + 1.4f * scale, 0.63f, wallZ}, {2.80f * scale, 1.26f, wallThickness},
+                palette::steel);
+        drawBox({tunnel.center.x, 0.99f, edge}, {tunnel.size.x, 0.14f, 0.025f}, palette::facadeRed);
+    }
+    for (float fraction : {-0.33f, 0.0f, 0.33f}) {
+        drawBox({roofX + roofLength * fraction, 2.86f, tunnel.center.y}, {0.50f * scale, 0.035f, 0.32f * scale},
+                {1.0f, 0.91f, 0.66f});
+    }
 }
 
 }  // namespace team12
