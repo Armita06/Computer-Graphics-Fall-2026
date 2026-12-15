@@ -43,6 +43,7 @@ public:
         bowl_ = makeSeatingBowl(layout_, ctx);
         grounds_ = makeGrounds(layout_, ctx);
         facilities_ = makeFacilities(layout_, ctx);
+        animatedFacilities_.init(ctx, layout_);
         crane_.init(layout_);
         spidercam_.init(layout_);
         flags_.init(layout_);
@@ -59,7 +60,7 @@ public:
     }
 
     void update(const citylab::Frame& frame) override {
-        animatedFacilities_.update(frame, commands_.shutter);
+        animatedFacilities_.update(frame, commands_.shutter, commands_.vehicle);
         crane_.update(frame.time);
         spidercam_.update(frame.time);
         flags_.update(frame.time);
@@ -80,6 +81,7 @@ public:
         switch (key) {
             case 't': commands_.shutter = !commands_.shutter; break;
             case 'p': commands_.curve = !commands_.curve; break;
+            case 'm': commands_.vehicle = true; break;
         }
     }
 
@@ -112,6 +114,7 @@ private:
     struct Commands {
         bool shutter = false;
         bool curve = false;
+        bool vehicle = false;
     };
 
     void drawGrounds() const {
