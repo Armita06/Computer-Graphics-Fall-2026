@@ -8,6 +8,7 @@
 #include "Pitch.h"
 #include "Roof.h"
 #include "Seating.h"
+#include "Spidercam.h"
 
 namespace team12 {
 namespace {
@@ -41,6 +42,7 @@ public:
         grounds_ = makeGrounds(layout_, ctx);
         facilities_ = makeFacilities(layout_, ctx);
         crane_.init(layout_);
+        spidercam_.init(layout_);
         floodlight_ = {0.0f, layout_.roofHeight - 3.0f, layout_.innerSize.y * 0.45f};
 
         groundsList_.compile([&] { drawGrounds(); });
@@ -55,10 +57,22 @@ public:
 
     void update(const citylab::Frame& frame) override {
         crane_.update(frame.time);
+        spidercam_.update(frame.time);
+        if (commands_.curve) showCurve_ = !showCurve_;
+        commands_ = {};
     }
 
     void reset() override {
+        commands_ = {};
+        showCurve_ = false;
         crane_.reset();
+        spidercam_.reset();
+    }
+
+    void onKey(int key) override {
+        switch (key) {
+            case 'p': commands_.curve = !commands_.curve; break;
+        }
     }
 
     void draw(const citylab::Context& ctx) const override {
@@ -75,6 +89,7 @@ public:
         bowlList_.draw([&] { drawSeatingBowl(bowl_); });
         interiorList_.draw([&] { drawInterior(); });
         crane_.draw();
+        spidercam_.draw(showCurve_);
         // Pitch is last, so the floodlight affects the field and goals only.
         // CityLab restores the light state when it exits the zone.
         if (nightLight > 0.0f) {
@@ -84,6 +99,10 @@ public:
     }
 
 private:
+    struct Commands {
+        bool curve = false;
+    };
+
     void drawGrounds() const {
         drawLandscape(layout_, grounds_);
         drawFacilities(layout_, facilities_);
@@ -103,6 +122,9 @@ private:
     StadiumGrounds grounds_;
     StadiumFacilities facilities_{};
     BroadcastCamera crane_;
+    Spidercam spidercam_;
+    Commands commands_;
+    bool showCurve_ = false;
     glm::vec3 floodlight_{};
     DisplayList groundsList_;
     ArchitectureLists facadeLists_;
