@@ -8,6 +8,7 @@
 #include "Interior.h"
 #include "Landscape.h"
 #include "MatchAnimation.h"
+#include "Particles.h"
 #include "Pitch.h"
 #include "Roof.h"
 #include "Seating.h"
@@ -49,6 +50,7 @@ public:
         spidercam_.init(layout_);
         flags_.init(layout_);
         match_.init(layout_, pitch_);
+        fountain_.init(layout_, ctx);
         floodlight_ = {0.0f, layout_.roofHeight - 3.0f, layout_.innerSize.y * 0.45f};
 
         groundsList_.compile([&] { drawGrounds(); });
@@ -66,7 +68,8 @@ public:
         crane_.update(frame.time);
         spidercam_.update(frame.time);
         flags_.update(frame.time);
-        match_.update(frame.dt, commands_.shot);
+        const bool goal = match_.update(frame.dt, commands_.shot);
+        fountain_.update(frame.dt, goal);
         if (commands_.curve) showCurve_ = !showCurve_;
         commands_ = {};
     }
@@ -79,6 +82,7 @@ public:
         spidercam_.reset();
         flags_.reset();
         match_.reset();
+        fountain_.reset();
     }
 
     void onKey(int key) override {
@@ -95,6 +99,7 @@ public:
         groundsList_.draw([&] { drawGrounds(); });
         animatedFacilities_.draw(layout_);
         flags_.draw();
+        fountain_.draw(ctx.frame().cameraPosition);
 
         const ScopedMatrix stadiumFrame;
         const auto& center = layout_.stadiumCenter;
@@ -148,6 +153,7 @@ private:
     Spidercam spidercam_;
     AnimatedFlags flags_;
     MatchAnimation match_;
+    ParticleFountain fountain_;
     Commands commands_;
     bool showCurve_ = false;
     glm::vec3 floodlight_{};
