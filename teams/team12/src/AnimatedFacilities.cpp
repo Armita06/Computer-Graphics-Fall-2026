@@ -122,9 +122,50 @@ void drawLaneRails() {
     }
 }
 
+void drawTurnstile(const Footprint& footprint, float angle) {
+    const ScopedMatrix entrance;
+    glTranslatef(footprint.center.x, 0.12f, footprint.center.y);
+    const float scale = footprint.size.x / turnstileSize.x;
+    glScalef(scale, scale, scale);
+    for (float x : {-1.40f, 1.40f}) {
+        drawBox({x, 0.74f, 0}, {0.15f, 0.10f, 2.82f}, palette::steel);
+        for (float z : {-1.30f, 1.30f}) {
+            drawBox({x, 0.38f, z}, {0.17f, 0.77f, 0.17f}, palette::steel);
+        }
+    }
+    constexpr float rotorX = -0.60f;
+    drawBox({rotorX, 0.09f, 0}, {0.48f, 0.18f, 0.42f}, palette::concrete);
+    drawBox({rotorX, 0.47f, 0}, {0.23f, 0.73f, 0.23f}, palette::steel);
+    drawBox({-1.40f, 0.83f, -1.18f}, {0.28f, 0.18f, 0.31f}, palette::steel);
+    drawBox({-1.40f, 0.925f, -1.18f}, {0.12f, 0.018f, 0.13f}, {0.29f, 0.82f, 0.50f});
+
+    const ScopedMatrix rotor;
+    glTranslatef(rotorX, 0.84f, 0);
+    glRotatef(angle, 0.0f, 1.0f, 0.0f);
+    drawBox({0, 0, 0}, {0.29f, 0.19f, 0.29f}, palette::facadeRed);
+    for (float degrees : {0.0f, 120.0f, 240.0f}) {
+        const ScopedMatrix arm;
+        glRotatef(degrees, 0.0f, 1.0f, 0.0f);
+        drawBox({0.46f, 0, 0}, {0.86f, 0.08f, 0.085f}, palette::facadeWhite);
+        drawBox({0.83f, 0, 0}, {0.14f, 0.09f, 0.095f}, palette::facadeRed);
+    }
+}
+
 }  // namespace
 
 void AnimatedFacilities::init(citylab::Context& ctx, const StadiumLayout& layout) {
+    if (!admission_.load(ctx.assetPath("assets/turnstile-keyframes.txt"))) {
+        ctx.log("Could not read turnstile keyframes. Using the default admission cycle.");
+    }
+
+    const float turnstileScale = layout.turnstile.size.x / turnstileSize.x;
+    const auto turnstileOrigin = glm::vec3{layout.turnstile.center.x, 0.12f, layout.turnstile.center.y};
+    for (float x : {-1.40f, 1.40f}) {
+        ctx.addCollider(turnstileOrigin + glm::vec3{x - 0.09f, 0, -1.40f} * turnstileScale,
+                        turnstileOrigin + glm::vec3{x + 0.09f, 0.80f, 1.40f} * turnstileScale);
+    }
+    ctx.addCollider(turnstileOrigin + glm::vec3{-0.83f, 0, -0.21f} * turnstileScale,
+                    turnstileOrigin + glm::vec3{-0.37f, 0.92f, 0.21f} * turnstileScale);
     const float laneScale = layout.serviceLane.size.x / serviceLaneSize.x;
     const auto laneOrigin = glm::vec3{layout.serviceLane.center.x, laneHeight, layout.serviceLane.center.y};
     ctx.addCollider(laneOrigin + glm::vec3{-0.26f, 0, -1.82f} * laneScale,
@@ -139,6 +180,9 @@ void AnimatedFacilities::init(citylab::Context& ctx, const StadiumLayout& layout
 
 void AnimatedFacilities::reset() {
     shutter_ = EasedAngle{};
+    admissionElapsed_ = 0.0f;
+    admissionBaseAngle_ = 0.0f;
+    admissionActive_ = false;
     parkingStart_ = nextParkingStart_ = firstParkingStart;
     parkingActive_ = false;
     parkingRequested_ = false;
@@ -146,9 +190,22 @@ void AnimatedFacilities::reset() {
     barrierAngle_ = 0.0f;
 }
 
-void AnimatedFacilities::update(const citylab::Frame& frame, bool toggleShutter, bool requestVehicle) {
+void AnimatedFacilities::update(const citylab::Frame& frame, bool toggleShutter, bool admit, bool requestVehicle) {
     if (toggleShutter) shutter_.toggle(shutterOpenDegrees);
     shutter_.update(frame.dt);
+
+    if (admit && !admissionActive_) {
+        admissionActive_ = true;
+        admissionElapsed_ = 0.0f;
+    }
+    if (admissionActive_) {
+        admissionElapsed_ += frame.dt;
+        if (admissionElapsed_ >= admission_.duration()) {
+            admissionBaseAngle_ = std::fmod(admissionBaseAngle_ + admission_.travel(), 360.0f);
+            admissionElapsed_ = 0.0f;
+            admissionActive_ = false;
+        }
+    }
 
     parkingRequested_ = parkingRequested_ || requestVehicle;
     if (parkingActive_ && frame.time >= parkingStart_ + cycleDuration) {
@@ -173,6 +230,7 @@ void AnimatedFacilities::update(const citylab::Frame& frame, bool toggleShutter,
 
 void AnimatedFacilities::draw(const StadiumLayout& layout) const {
     drawShutter(layout.ticketOffice, shutter_.value());
+    drawTurnstile(layout.turnstile, admissionBaseAngle_ + admission_.sample(admissionElapsed_));
     drawPad(layout.serviceLane, laneHeight, asphalt);
 
     const ScopedMatrix lane;

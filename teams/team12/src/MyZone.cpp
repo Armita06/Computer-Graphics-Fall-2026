@@ -60,7 +60,7 @@ public:
     }
 
     void update(const citylab::Frame& frame) override {
-        animatedFacilities_.update(frame, commands_.shutter, commands_.vehicle);
+        animatedFacilities_.update(frame, commands_.shutter, commands_.admit, commands_.vehicle);
         crane_.update(frame.time);
         spidercam_.update(frame.time);
         flags_.update(frame.time);
@@ -81,6 +81,7 @@ public:
         switch (key) {
             case 't': commands_.shutter = !commands_.shutter; break;
             case 'p': commands_.curve = !commands_.curve; break;
+            case 'g': commands_.admit = true; break;
             case 'm': commands_.vehicle = true; break;
         }
     }
@@ -114,6 +115,7 @@ private:
     struct Commands {
         bool shutter = false;
         bool curve = false;
+        bool admit = false;
         bool vehicle = false;
     };
 
