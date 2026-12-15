@@ -59,6 +59,9 @@ void Spidercam::init(const StadiumLayout& layout) {
         const auto p = ring * direction / std::sqrt(std::sqrt(glm::dot(square, square)));
         anchors_[i] = {p.x, layout.roofHeight - 1.88f, p.y};
     }
+    bodyList_.compile(drawBody);
+    mountsList_.compile([&] { drawMounts(anchors_, scale_); });
+    curveList_.compile([&] { drawCurve(); });
     reset();
 }
 
@@ -69,7 +72,7 @@ void Spidercam::update(double time) {
 }
 
 void Spidercam::draw(bool showCurve) const {
-    drawMounts(anchors_, scale_);
+    mountsList_.draw([&] { drawMounts(anchors_, scale_); });
     glPushAttrib(GL_ENABLE_BIT | GL_LINE_BIT);
     glDisable(GL_LIGHTING);
     glLineWidth(1.0f);
@@ -83,13 +86,13 @@ void Spidercam::draw(bool showCurve) const {
     glEnd();
     glPopAttrib();
 
-    if (showCurve) drawCurve();
+    if (showCurve) curveList_.draw([&] { drawCurve(); });
 
     const ScopedMatrix cameraFrame;
     glTranslatef(position_.x, position_.y, position_.z);
     glRotatef(yaw_, 0.0f, 1.0f, 0.0f);
     glScalef(scale_, scale_, scale_);
-    drawBody();
+    bodyList_.draw(drawBody);
 }
 
 void Spidercam::drawCurve() const {

@@ -35,6 +35,7 @@ void MatchAnimation::init(const StadiumLayout& layout, const PitchScene& pitch) 
 
     buildFootball(whitePanels_, darkPanels_);
     meshScale_ = radius_ / glm::length(whitePanels_.front().a);
+    ballList_.compile([&] { drawBall(); });
     reset();
 }
 
@@ -116,7 +117,7 @@ void MatchAnimation::draw(const StadiumLayout& layout, const PitchScene& pitch) 
     glTranslatef(ballPosition_.x, ballPosition_.y, ballPosition_.z);
     const float roll = glm::degrees((startX_ - ballPosition_.x) / radius_);
     glRotatef(roll, 0.0f, 0.0f, 1.0f);
-    drawBall();
+    ballList_.draw([&] { drawBall(); });
 }
 
 }  // namespace team12

@@ -44,6 +44,7 @@ void AnimatedFlags::init(const StadiumLayout& layout) {
     for (auto& flag : flags_) {
         flag.outward = std::copysign(1.0f, flag.origin.x);
     }
+    poleList_.compile(drawPole);
     reset();
 }
 
@@ -69,7 +70,7 @@ void AnimatedFlags::draw() const {
         const ScopedMatrix flagFrame;
         glTranslatef(flag.origin.x, 0.011f, flag.origin.y);
         glScalef(scale_, scale_, scale_);
-        drawPole();
+        poleList_.draw(drawPole);
 
         const auto vertex = [&](int c, int r) {
             const auto& column = flag.wave[c];

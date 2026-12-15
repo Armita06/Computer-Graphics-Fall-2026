@@ -23,6 +23,9 @@ private:
     std::array<glm::vec3, 4> anchors_{};
     float yaw_ = 0.0f;
     float scale_ = 1.0f;
+    DisplayList bodyList_;
+    DisplayList mountsList_;
+    DisplayList curveList_;
 };
 
 }  // namespace team12

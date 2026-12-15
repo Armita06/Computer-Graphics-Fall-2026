@@ -15,6 +15,7 @@ private:
     void sampleShot();
     void drawBall() const;
 
+    DisplayList ballList_;
     Mesh whitePanels_;
     Mesh darkPanels_;
     glm::vec3 ballPosition_{};

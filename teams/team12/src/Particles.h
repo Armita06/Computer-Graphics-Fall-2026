@@ -33,6 +33,7 @@ private:
     float scale_ = 1.0f;
     double pendingSeconds_ = 0.0;
     float celebrationSeconds_ = 0.0f;
+    DisplayList basinList_;
     Mesh bowl_;
     Mesh rim_;
 };

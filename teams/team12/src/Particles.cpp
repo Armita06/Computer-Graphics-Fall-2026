@@ -58,6 +58,7 @@ void ParticleFountain::init(const StadiumLayout& layout, citylab::Context& ctx) 
         ctx.addCollider(center_ + scale_ * glm::vec3{-halfWidth, 0.0f, near},
                         center_ + scale_ * glm::vec3{halfWidth, 0.60f, far});
     }
+    basinList_.compile([&] { drawBasin(); });
     reset();
 }
 
@@ -136,7 +137,7 @@ void ParticleFountain::draw(glm::vec3 observer) const {
     const ScopedMatrix fountainFrame;
     glTranslatef(center_.x, center_.y, center_.z);
     glScalef(scale_, scale_, scale_);
-    drawBasin();
+    basinList_.draw([&] { drawBasin(); });
 
     const glm::vec3 offset = observer - center_;
     const float horizontalDistance = std::hypot(offset.x, offset.z);

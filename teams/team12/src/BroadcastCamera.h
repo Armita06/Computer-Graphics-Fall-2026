@@ -17,6 +17,10 @@ private:
     float turretYaw_ = 0.0f;
     float boomLift_ = 0.0f;
     float headPan_ = 0.0f;
+    DisplayList baseList_;
+    DisplayList turretList_;
+    DisplayList boomList_;
+    DisplayList headList_;
 };
 
 }  // namespace team12

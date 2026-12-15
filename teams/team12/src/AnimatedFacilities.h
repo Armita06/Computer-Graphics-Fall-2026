@@ -24,6 +24,8 @@ private:
     bool parkingRequested_ = false;
     float cartDistance_ = 0.0f;
     float barrierAngle_ = 0.0f;
+    DisplayList cartBody_;
+    DisplayList wheel_;
 };
 
 }  // namespace team12

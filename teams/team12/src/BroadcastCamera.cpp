@@ -52,6 +52,10 @@ void BroadcastCamera::init(const StadiumLayout& layout) {
     const float z = layout.pitch.center.y + layout.pitch.size.y * 0.5f
                     + layout.sidelineClearance + 4.75f * scale_;
     origin_ = {layout.pitch.center.x + 10.0f * scale_, 0.012f, z};
+    baseList_.compile(drawBase);
+    turretList_.compile(drawTurret);
+    boomList_.compile(drawBoom);
+    headList_.compile(drawHead);
     reset();
 }
 
@@ -66,22 +70,22 @@ void BroadcastCamera::draw() const {
     const ScopedMatrix base;
     glTranslatef(origin_.x, origin_.y, origin_.z);
     glScalef(scale_, scale_, scale_);
-    drawBase();
+    baseList_.draw(drawBase);
 
     const ScopedMatrix turret;
     glRotatef(turretYaw_, 0.0f, 1.0f, 0.0f);
-    drawTurret();
+    turretList_.draw(drawTurret);
 
     const ScopedMatrix boom;
     glTranslatef(0.0f, hingeHeight, 0.0f);
     glRotatef(boomLift_, 0.0f, 0.0f, 1.0f);
-    drawBoom();
+    boomList_.draw(drawBoom);
 
     const ScopedMatrix head;
     glTranslatef(boomLength, 0.0f, 0.0f);
     glRotatef(headPan_, 0.0f, 1.0f, 0.0f);
     glRotatef(-16.0f, 0.0f, 0.0f, 1.0f);
-    drawHead();
+    headList_.draw(drawHead);
 }
 
 }  // namespace team12

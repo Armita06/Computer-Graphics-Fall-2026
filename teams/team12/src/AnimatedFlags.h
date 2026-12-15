@@ -25,6 +25,7 @@ private:
     };
     std::array<Flag, 4> flags_{};
     float scale_ = 1.0f;
+    DisplayList poleList_;
 };
 
 }  // namespace team12

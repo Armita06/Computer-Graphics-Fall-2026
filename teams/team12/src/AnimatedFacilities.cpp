@@ -175,6 +175,8 @@ void AnimatedFacilities::init(citylab::Context& ctx, const StadiumLayout& layout
         ctx.addCollider(laneOrigin + glm::vec3{railX - 4.35f, 0, 1.69f} * laneScale,
                         laneOrigin + glm::vec3{railX + 4.35f, 0.78f, 1.83f} * laneScale);
     }
+    cartBody_.compile(drawCartBody);
+    wheel_.compile(drawWheel);
     reset();
 }
 
@@ -245,14 +247,14 @@ void AnimatedFacilities::draw(const StadiumLayout& layout) const {
 
     const ScopedMatrix cart;
     glTranslatef(cartDistance_ - 0.5f * cartTravel, 0, 0);
-    drawCartBody();
+    cartBody_.draw(drawCartBody);
     const float wheelDegrees = glm::degrees(cartDistance_ / wheelRadius);
     for (float x : {-0.95f, 0.95f}) {
         for (float z : {-0.62f, 0.62f}) {
             const ScopedMatrix wheel;
             glTranslatef(x, wheelRadius, z);
             glRotatef(-wheelDegrees, 0.0f, 0.0f, 1.0f);
-            drawWheel();
+            wheel_.draw(drawWheel);
         }
     }
 }
