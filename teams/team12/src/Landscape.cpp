@@ -149,6 +149,7 @@ StadiumGrounds makeGrounds(const StadiumLayout& layout, citylab::Context& ctx) {
     garden({37,-35}, {14,12});
     garden({-64,-36}, {11,6});
     garden({-68,28}, {9,5});
+    garden({62,4}, {19,17});
 
     for (const float x : {-71.0f,-51.0f,-31.0f,-11.0f,9.0f,29.0f}) {
         grounds.trees.push_back({glm::vec2{x,-46.3f} * scale, x, 0.97f * scale});
@@ -158,10 +159,10 @@ StadiumGrounds makeGrounds(const StadiumLayout& layout, citylab::Context& ctx) {
         grounds.trees.push_back({glm::vec2{76.0f,z} * scale, -z, 0.82f * scale});
     }
     for (const glm::vec2 position : {glm::vec2{-66,40}, {-54,40}, {-43,40}, {-33,42},
-                                    {34,44}, {40,-36}, {-65,-36}, {-68,28}}) {
+                                    {34,44}, {40,-36}, {-65,-36}, {-68,28}, {55,2}, {66,6}}) {
         grounds.trees.push_back({position * scale, position.x, 1.05f * scale});
     }
-    for (const float x : {-22.0f,-9.0f,8.0f,23.0f,35.0f,48.0f,60.0f}) {
+    for (const float x : {-22.0f,-10.0f,8.0f,23.0f,35.0f,48.0f,60.0f}) {
         grounds.lamps.push_back({glm::vec2{x,38.8f} * scale, 180.0f, (x < 0 ? 1.0f : 0.88f) * scale});
     }
     for (const float z : {-18.0f,-3.0f,13.0f,27.0f}) {
@@ -170,7 +171,7 @@ StadiumGrounds makeGrounds(const StadiumLayout& layout, citylab::Context& ctx) {
     for (const float x : {-28.0f,-12.0f,21.0f,31.0f,51.0f}) {
         grounds.benches.push_back({glm::vec2{x,39.9f} * scale, x < 0 ? 150.0f : 180.0f, scale});
     }
-    for (const float x : {-17.0f, -14.0f, -11.0f, -8.0f, 8.0f, 22.0f, 25.0f, 28.0f}) {
+    for (const float x : {-17.0f, -14.0f, -11.0f, -9.9f, 8.0f, 22.0f, 25.0f, 31.0f}) {
         grounds.bollards.push_back({glm::vec2{x,42.2f} * scale, x < 0.0f ? 0.0f : 20.0f,
                                     (x < 0.0f ? 0.92f : 1.0f) * scale});
     }
