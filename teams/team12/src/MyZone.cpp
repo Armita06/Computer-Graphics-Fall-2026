@@ -1,4 +1,5 @@
 #include <citylab/CityLab.h>
+#include "AnimatedFlags.h"
 #include "Architecture.h"
 #include "BroadcastCamera.h"
 #include "Facilities.h"
@@ -43,6 +44,7 @@ public:
         facilities_ = makeFacilities(layout_, ctx);
         crane_.init(layout_);
         spidercam_.init(layout_);
+        flags_.init(layout_);
         floodlight_ = {0.0f, layout_.roofHeight - 3.0f, layout_.innerSize.y * 0.45f};
 
         groundsList_.compile([&] { drawGrounds(); });
@@ -58,6 +60,7 @@ public:
     void update(const citylab::Frame& frame) override {
         crane_.update(frame.time);
         spidercam_.update(frame.time);
+        flags_.update(frame.time);
         if (commands_.curve) showCurve_ = !showCurve_;
         commands_ = {};
     }
@@ -67,6 +70,7 @@ public:
         showCurve_ = false;
         crane_.reset();
         spidercam_.reset();
+        flags_.reset();
     }
 
     void onKey(int key) override {
@@ -77,6 +81,7 @@ public:
 
     void draw(const citylab::Context& ctx) const override {
         groundsList_.draw([&] { drawGrounds(); });
+        flags_.draw();
 
         const ScopedMatrix stadiumFrame;
         const auto& center = layout_.stadiumCenter;
@@ -123,6 +128,7 @@ private:
     StadiumFacilities facilities_{};
     BroadcastCamera crane_;
     Spidercam spidercam_;
+    AnimatedFlags flags_;
     Commands commands_;
     bool showCurve_ = false;
     glm::vec3 floodlight_{};
