@@ -1,6 +1,7 @@
 #include "Facilities.h"
 
 #include <array>
+#include <cmath>
 #include <citylab/Shapes.h>
 
 #include "Geometry.h"
@@ -14,13 +15,13 @@ constexpr glm::vec3 glassHighlight{0.38f, 0.54f, 0.60f};
 constexpr std::array<float, 2> billboardPostOffsets{-1.75f, 1.75f};
 constexpr glm::vec3 billboardPostSize{0.19f, 2.64f, 0.24f};
 
-struct ShopBox {
+struct SolidBox {
     glm::vec3 center;
     glm::vec3 size;
     glm::vec3 color;
 };
 
-constexpr std::array<ShopBox, 6> shopObstacles{{
+constexpr std::array<SolidBox, 6> shopObstacles{{
     {{0, 1.95f, -4.85f}, {16, 3.70f, 0.30f}, palette::facadeWhite},
     {{-7.85f, 1.95f, 0}, {0.30f, 3.70f, 9.40f}, palette::facadeWhite},
     {{7.85f, 1.95f, 0}, {0.30f, 3.70f, 9.40f}, palette::facadeWhite},
@@ -28,6 +29,26 @@ constexpr std::array<ShopBox, 6> shopObstacles{{
     {{4.65f, 1.95f, 4.42f}, {6.70f, 3.70f, 0.25f}, palette::steel},
     {{0, 0.65f, -2.95f}, {5.4f, 1.10f, 0.90f}, palette::facadeRed},
 }};
+
+constexpr std::array<SolidBox, 8> operationsObstacles{{
+    {{0, 1.97f, -3.84f}, {12, 3.70f, 0.32f}, palette::facadeWhite},
+    {{-5.84f, 1.97f, 0}, {0.32f, 3.70f, 7.36f}, palette::facadeWhite},
+    {{5.84f, 1.97f, 0}, {0.32f, 3.70f, 7.36f}, palette::facadeWhite},
+    {{-5.575f, 1.97f, 3.84f}, {0.85f, 3.70f, 0.32f}, palette::facadeWhite},
+    {{-1.325f, 1.97f, 3.84f}, {3.25f, 3.70f, 0.32f}, palette::facadeWhite},
+    {{5.40f, 1.97f, 3.84f}, {1.20f, 3.70f, 0.32f}, palette::facadeWhite},
+    {{-0.8f, 1.04f, -2.95f}, {3.00f, 1.84f, 0.82f}, palette::steel},
+    {{4.45f, 0.53f, -2.60f}, {1.45f, 0.82f, 1.22f}, palette::facadeRed},
+}};
+
+constexpr glm::vec3 operationsDoorPivot{-5.12f, 0.0f, 3.78f};
+constexpr float operationsDoorAngle = 65.0f;
+constexpr float operationsDoorWidth = 1.84f;
+
+void addBoxCollider(citylab::Context& ctx, glm::vec3 origin, float scale, const SolidBox& box) {
+    ctx.addCollider(origin + (box.center - box.size * 0.5f) * scale,
+                    origin + (box.center + box.size * 0.5f) * scale);
+}
 
 void drawSignFace(glm::vec3 position, glm::vec2 size, float yawDegrees, GLuint texture) {
     if (texture == 0) return;
@@ -186,6 +207,46 @@ void drawParking(const Footprint& parking) {
     }
 }
 
+void drawOperationsCenter(const Footprint& operations) {
+    const ScopedMatrix building;
+    const float scale = operations.size.x / operationsCenterSize.x;
+    glTranslatef(operations.center.x, 0.0f, operations.center.y);
+    glScalef(scale, scale, scale);
+
+    drawBox({0, 0.06f, 0}, {12.0f, 0.12f, 8.0f}, palette::concrete);
+    for (const auto& box : operationsObstacles) drawBox(box.center, box.size, box.color);
+    drawBox({0, 3.88f, 0.06f}, {12.38f, 0.23f, 8.30f}, palette::steel);
+    drawBox({0, 3.58f, 4.00f}, {12.34f, 0.55f, 0.30f}, palette::facadeRed);
+    drawBox({0, 3.23f, 4.05f}, {12.33f, 0.12f, 0.41f}, palette::facadeWhite);
+    drawBox({-4.05f, 2.93f, 3.84f}, {2.30f, 0.64f, 0.32f}, palette::facadeWhite);
+    for (float x : {0.30f, 4.80f}) {
+        drawBox({x, 1.61f, 4.03f}, {0.18f, 2.97f, 0.36f}, palette::steel);
+    }
+
+    // Glazing above a closed service bay, beside the open pedestrian entrance.
+    drawBox({2.56f, 1.42f, 3.83f}, {4.36f, 2.60f, 0.19f}, palette::steel);
+    for (int slat = 0; slat < 6; ++slat) {
+        drawBox({2.56f, 0.28f + slat * 0.36f, 3.94f}, {4.28f, 0.045f, 0.026f}, palette::concrete);
+    }
+    for (float x : {1.20f, 2.56f, 3.92f}) {
+        drawBox({x, 2.95f, 3.89f}, {1.24f, 0.37f, 0.125f}, windowGlass);
+    }
+    drawBox({-1.35f, 2.00f, 4.015f}, {2.30f, 1.04f, 0.09f}, palette::steel);
+    drawBox({-1.35f, 2.00f, 4.070f}, {2.14f, 0.88f, 0.03f}, windowGlass);
+    drawBox({-1.35f, 2.00f, 4.093f}, {0.06f, 0.90f, 0.035f}, palette::facadeWhite);
+
+    {
+        const ScopedMatrix door;
+        const auto p = operationsDoorPivot;  // Hinge in operations center coordinates.
+        glTranslatef(p.x, p.y, p.z);  // T(p)
+        glRotatef(operationsDoorAngle, 0.0f, 1.0f, 0.0f);  // R
+        glTranslatef(-p.x, -p.y, -p.z);  // T(-p)
+        drawBox(p + glm::vec3{operationsDoorWidth * 0.5f, 1.27f, 0}, {operationsDoorWidth, 2.28f, 0.10f},
+                palette::facadeRed);
+        drawBox(p + glm::vec3{1.66f, 1.14f, 0.07f}, {0.13f, 0.08f, 0.10f}, palette::facadeWhite);
+    }
+}
+
 }  // namespace
 
 StadiumFacilities makeFacilities(const StadiumLayout& layout, citylab::Context& ctx) {
@@ -207,8 +268,24 @@ StadiumFacilities makeFacilities(const StadiumLayout& layout, citylab::Context& 
     const float shopScale = shop.size.x / fanShopSize.x;
     const glm::vec3 shopOrigin{shop.center.x, 0, shop.center.y};
     for (const auto& box : shopObstacles) {
-        ctx.addCollider(shopOrigin + (box.center - box.size * 0.5f) * shopScale,
-                        shopOrigin + (box.center + box.size * 0.5f) * shopScale);
+        addBoxCollider(ctx, shopOrigin, shopScale, box);
+    }
+    const auto& operations = layout.operationsCenter;
+    const float operationsScale = operations.size.x / operationsCenterSize.x;
+    const glm::vec3 operationsOrigin{operations.center.x, 0, operations.center.y};
+    for (const auto& box : operationsObstacles) {
+        addBoxCollider(ctx, operationsOrigin, operationsScale, box);
+    }
+    addBoxCollider(ctx, operationsOrigin, operationsScale,
+                   {{2.55f, 1.58f, 3.84f}, {4.50f, 2.92f, 0.32f}, palette::steel});
+    const float doorAngle = glm::radians(operationsDoorAngle);
+    const glm::vec3 doorDirection{std::cos(doorAngle), 0.0f, -std::sin(doorAngle)};
+    const auto doorSegment = glm::abs(doorDirection * (operationsDoorWidth / 3.0f)) +
+                             glm::vec3{0.10f, 2.28f, 0.10f};
+    for (int i = 0; i < 3; ++i) {
+        const auto center = operationsDoorPivot + glm::vec3{0.0f, 1.27f, 0.0f} +
+                            doorDirection * ((i + 0.5f) * operationsDoorWidth / 3.0f);
+        addBoxCollider(ctx, operationsOrigin, operationsScale, {center, doorSegment, palette::facadeRed});
     }
     const citylab::TextureOptions signOptions{false, true, false};
     return {ctx.loadTexture("assets/ticket-office-sign.png", signOptions),
@@ -218,6 +295,7 @@ StadiumFacilities makeFacilities(const StadiumLayout& layout, citylab::Context& 
 
 void drawFacilities(const StadiumLayout& layout, const StadiumFacilities& facilities) {
     drawParking(layout.parking);
+    drawOperationsCenter(layout.operationsCenter);
     drawFanShop(layout.fanShop, facilities.fanShopSign);
     drawTicketOffice(layout.ticketOffice, facilities.ticketOfficeSign);
     drawEntranceBillboard(layout.entranceBillboard, facilities.entranceBillboardImage);

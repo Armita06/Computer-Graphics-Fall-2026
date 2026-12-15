@@ -49,6 +49,8 @@ StadiumLayout makeStadiumLayout(const citylab::PlotInfo& plot) {
 
     layout.parking = {glm::vec2{59.0f, -23.0f} * scale, glm::vec2{24.0f, 18.0f} * scale};
     layout.fanShop = {glm::vec2{59.0f, 28.0f} * scale, fanShopSize * scale};
+    layout.operationsCenter = {glm::vec2{59.0f, -41.7f} * scale, operationsCenterSize * scale};
+    layout.serviceLane = {glm::vec2{59.0f, -34.0f} * scale, serviceLaneSize * scale};
     layout.monument = {glm::vec2{15.0f, 40.0f} * scale, glm::vec2{5.0f, 5.0f} * scale};
     const float gateHalfWidth = plot.gateWidth * 0.5f;
     layout.gateClearance = rectangle(-gateHalfWidth, gateHalfWidth, front - checkedGateDepth, front);
@@ -87,6 +89,9 @@ StadiumLayout makeStadiumLayout(const citylab::PlotInfo& plot) {
     const float spineRight = 45.0f * scale;
     const float pathHalfWidth = 2.0f * scale;
     const float shopFront = layout.fanShop.center.y + layout.fanShop.size.y * 0.5f;
+    const float serviceWalkX = layout.operationsCenter.center.x - 4.0f * scale;
+    const float operationsFront = layout.operationsCenter.center.y + layout.operationsCenter.size.y * 0.5f;
+    const float laneBack = layout.serviceLane.center.y - layout.serviceLane.size.y * 0.5f;
     layout.paths = {{
         rectangle(-gateHalfWidth, gateHalfWidth, plazaFront, front),
         rectangle(entranceX - pathHalfWidth, layout.fanShop.center.x + pathHalfWidth, plazaBack, plazaFront),
@@ -96,6 +101,8 @@ StadiumLayout makeStadiumLayout(const citylab::PlotInfo& plot) {
                   shopFront, plazaBack),
         rectangle(gateHalfWidth, layout.ticketOffice.center.x - layout.ticketOffice.size.x * 0.5f,
                   layout.ticketOffice.center.y - 2.2f * scale, layout.ticketOffice.center.y + 2.2f * scale),
+        rectangle(spineLeft, spineRight, operationsFront, serviceZ + tunnelHalfWidth),
+        rectangle(spineLeft, serviceWalkX + 1.15f * scale, operationsFront, laneBack),
     }};
     layout.seats = makeSeatPlacements(layout);
     return layout;
