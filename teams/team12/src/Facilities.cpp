@@ -86,12 +86,14 @@ void drawTicketOffice(const Footprint& office, GLuint sign) {
         drawBox({x,1.55f,1.58f}, {0.34f,1.14f,0.24f}, palette::facadeRed);
     }
     for (const float x : {-1.215f, 1.215f}) {
-        drawBox({x,1.55f,1.53f}, {2.09f,1.14f,0.14f}, palette::steel);
-        drawBox({x,1.57f,1.61f}, {1.91f,0.96f,0.04f}, windowGlass);
-        drawBox({x,1.93f,1.634f}, {1.87f,0.05f,0.01f}, glassHighlight);
-        drawBox({x,1.14f,1.641f}, {0.58f,0.13f,0.018f}, palette::steel);
         drawBox({x,0.99f,1.69f}, {2.13f,0.12f,0.42f}, palette::facadeWhite);
     }
+    // The north window keeps its glass. The south window has a working shutter.
+    constexpr float glazedWindow = 1.215f;
+    drawBox({glazedWindow,1.55f,1.53f}, {2.09f,1.14f,0.14f}, palette::steel);
+    drawBox({glazedWindow,1.57f,1.61f}, {1.91f,0.96f,0.04f}, windowGlass);
+    drawBox({glazedWindow,1.93f,1.634f}, {1.87f,0.05f,0.01f}, glassHighlight);
+    drawBox({glazedWindow,1.14f,1.641f}, {0.58f,0.13f,0.018f}, palette::steel);
 
     drawBox({0,1.29f,-1.72f}, {1.17f,2.22f,0.10f}, palette::steel);
     drawBox({0,1.26f,-1.78f}, {1.00f,2.10f,0.04f}, palette::facadeRed);

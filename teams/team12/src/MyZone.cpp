@@ -1,4 +1,5 @@
 #include <citylab/CityLab.h>
+#include "AnimatedFacilities.h"
 #include "AnimatedFlags.h"
 #include "Architecture.h"
 #include "BroadcastCamera.h"
@@ -58,6 +59,7 @@ public:
     }
 
     void update(const citylab::Frame& frame) override {
+        animatedFacilities_.update(frame, commands_.shutter);
         crane_.update(frame.time);
         spidercam_.update(frame.time);
         flags_.update(frame.time);
@@ -68,6 +70,7 @@ public:
     void reset() override {
         commands_ = {};
         showCurve_ = false;
+        animatedFacilities_.reset();
         crane_.reset();
         spidercam_.reset();
         flags_.reset();
@@ -75,12 +78,14 @@ public:
 
     void onKey(int key) override {
         switch (key) {
+            case 't': commands_.shutter = !commands_.shutter; break;
             case 'p': commands_.curve = !commands_.curve; break;
         }
     }
 
     void draw(const citylab::Context& ctx) const override {
         groundsList_.draw([&] { drawGrounds(); });
+        animatedFacilities_.draw(layout_);
         flags_.draw();
 
         const ScopedMatrix stadiumFrame;
@@ -105,6 +110,7 @@ public:
 
 private:
     struct Commands {
+        bool shutter = false;
         bool curve = false;
     };
 
@@ -126,6 +132,7 @@ private:
     SeatingBowl bowl_;
     StadiumGrounds grounds_;
     StadiumFacilities facilities_{};
+    AnimatedFacilities animatedFacilities_;
     BroadcastCamera crane_;
     Spidercam spidercam_;
     AnimatedFlags flags_;
