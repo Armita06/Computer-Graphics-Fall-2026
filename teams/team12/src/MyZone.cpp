@@ -7,6 +7,7 @@
 #include "Geometry.h"
 #include "Interior.h"
 #include "Landscape.h"
+#include "MatchAnimation.h"
 #include "Pitch.h"
 #include "Roof.h"
 #include "Seating.h"
@@ -47,6 +48,7 @@ public:
         crane_.init(layout_);
         spidercam_.init(layout_);
         flags_.init(layout_);
+        match_.init(layout_, pitch_);
         floodlight_ = {0.0f, layout_.roofHeight - 3.0f, layout_.innerSize.y * 0.45f};
 
         groundsList_.compile([&] { drawGrounds(); });
@@ -64,6 +66,7 @@ public:
         crane_.update(frame.time);
         spidercam_.update(frame.time);
         flags_.update(frame.time);
+        match_.update(frame.dt, commands_.shot);
         if (commands_.curve) showCurve_ = !showCurve_;
         commands_ = {};
     }
@@ -75,6 +78,7 @@ public:
         crane_.reset();
         spidercam_.reset();
         flags_.reset();
+        match_.reset();
     }
 
     void onKey(int key) override {
@@ -82,6 +86,7 @@ public:
             case 't': commands_.shutter = !commands_.shutter; break;
             case 'p': commands_.curve = !commands_.curve; break;
             case 'g': commands_.admit = true; break;
+            case 'b': commands_.shot = true; break;
             case 'm': commands_.vehicle = true; break;
         }
     }
@@ -103,12 +108,12 @@ public:
         interiorList_.draw([&] { drawInterior(); });
         crane_.draw();
         spidercam_.draw(showCurve_);
-        // Pitch is last, so the floodlight affects the field and goals only.
-        // CityLab restores the light state when it exits the zone.
+        // The pitch and match demonstration share the field spotlight.
         if (nightLight > 0.0f) {
             enablePitchSpotlight(floodlight_, nightLight);
         }
         pitchList_.draw([&] { drawPitch(layout_, pitch_); });
+        match_.draw(layout_, pitch_);
     }
 
 private:
@@ -116,6 +121,7 @@ private:
         bool shutter = false;
         bool curve = false;
         bool admit = false;
+        bool shot = false;
         bool vehicle = false;
     };
 
@@ -141,6 +147,7 @@ private:
     BroadcastCamera crane_;
     Spidercam spidercam_;
     AnimatedFlags flags_;
+    MatchAnimation match_;
     Commands commands_;
     bool showCurve_ = false;
     glm::vec3 floodlight_{};

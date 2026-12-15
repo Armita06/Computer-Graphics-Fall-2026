@@ -9,6 +9,8 @@ struct PitchScene {
     Mesh runoff;
     Mesh markings;
     std::vector<glm::vec3> netLines;
+    std::vector<glm::vec3> rearNetLines;
+    std::vector<glm::vec3> responsiveRearNetLines;
     float halfLength;
     float goalWidth;
     float goalHeight;
@@ -16,6 +18,8 @@ struct PitchScene {
 };
 
 PitchScene makePitch(const StadiumLayout& layout);
+void applyPitchTransform(const StadiumLayout& layout);
 void drawPitch(const StadiumLayout& layout, const PitchScene& scene);
+void drawResponsiveGoalNet(const PitchScene& scene, float deflection);
 
 }  // namespace team12

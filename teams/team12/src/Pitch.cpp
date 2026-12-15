@@ -121,17 +121,21 @@ void markBox(Mesh& mesh, float goalX, float depth, float halfWidth) {
 }
 
 void netPanel(std::vector<glm::vec3>& lines, glm::vec3 a, glm::vec3 b,
-              glm::vec3 c, glm::vec3 d, int across, int down) {
+              glm::vec3 c, glm::vec3 d, int across, int down, int spans = 1) {
+    const auto addLine = [&](glm::vec3 start, glm::vec3 end) {
+        for (int i = 0; i < spans; ++i) {
+            lines.push_back(glm::mix(start, end, static_cast<float>(i) / spans));
+            lines.push_back(glm::mix(start, end, static_cast<float>(i + 1) / spans));
+        }
+    };
     for (int i = 0; i <= across; ++i) {
         const float t = static_cast<float>(i) / across;
-        lines.push_back(glm::mix(a, b, t));
-        lines.push_back(glm::mix(d, c, t));
+        addLine(glm::mix(a, b, t), glm::mix(d, c, t));
     }
     // The adjacent panels share the perimeter. Keep only the interior transverse runs.
     for (int i = 1; i < down; ++i) {
         const float t = static_cast<float>(i) / down;
-        lines.push_back(glm::mix(a, d, t));
-        lines.push_back(glm::mix(b, c, t));
+        addLine(glm::mix(a, d, t), glm::mix(b, c, t));
     }
 }
 
@@ -142,13 +146,23 @@ void buildNet(PitchScene& scene) {
     const float upper = rear * 0.43f;
 
     netPanel(scene.netLines, {0,y,-z}, {0,y,z}, {upper,y,z}, {upper,y,-z}, 22, 5);
-    netPanel(scene.netLines, {upper,y,-z}, {upper,y,z}, {rear,0,z}, {rear,0,-z}, 22, 10);
+    netPanel(scene.rearNetLines, {upper,y,-z}, {upper,y,z}, {rear,0,z}, {rear,0,-z}, 22, 10);
+    netPanel(scene.responsiveRearNetLines, {upper,y,-z}, {upper,y,z}, {rear,0,z}, {rear,0,-z},
+             22, 10, 4);
     for (const float side : {-z, z}) {
         netPanel(scene.netLines, {0,y,side}, {upper,y,side}, {rear,0,side}, {0,0,side}, 9, 10);
     }
 }
 
-void drawGoal(const PitchScene& scene) {
+void drawNetLines(const std::vector<glm::vec3>& lines) {
+    glColor3f(0.78f, 0.81f, 0.84f);
+    glNormal3f(0.0f, 1.0f, 0.0f);
+    glBegin(GL_LINES);
+    for (const auto& vertex : lines) glVertex3f(vertex.x, vertex.y, vertex.z);
+    glEnd();
+}
+
+void drawGoal(const PitchScene& scene, bool staticBack) {
     const float z = scene.goalWidth * 0.5f;
     const float y = scene.goalHeight;
     const float rear = scene.rearDepth;
@@ -165,13 +179,8 @@ void drawGoal(const PitchScene& scene) {
     drawBox({0.0f,y,0.0f}, {postWidth,postWidth,scene.goalWidth + postWidth}, white);
     drawBox({rear,0.045f,0.0f}, {0.08f,0.09f,scene.goalWidth}, white);
 
-    glColor3f(0.78f, 0.81f, 0.84f);
-    glNormal3f(0.0f, 1.0f, 0.0f);
-    glBegin(GL_LINES);
-    for (const auto& vertex : scene.netLines) {
-        glVertex3f(vertex.x, vertex.y, vertex.z);
-    }
-    glEnd();
+    drawNetLines(scene.netLines);
+    if (staticBack) drawNetLines(scene.rearNetLines);
 }
 
 }  // namespace
@@ -232,10 +241,14 @@ PitchScene makePitch(const StadiumLayout& layout) {
     return scene;
 }
 
-void drawPitch(const StadiumLayout& layout, const PitchScene& scene) {
-    const ScopedMatrix pitchFrame;
+void applyPitchTransform(const StadiumLayout& layout) {
     glTranslatef(layout.pitch.center.x, previewMarkingHeight, layout.pitch.center.y);
     glRotatef(layout.pitchYawDegrees, 0.0f, 1.0f, 0.0f);
+}
+
+void drawPitch(const StadiumLayout& layout, const PitchScene& scene) {
+    const ScopedMatrix pitchFrame;
+    applyPitchTransform(layout);
     drawMesh(scene.runoff, {0.13f, 0.34f, 0.16f});
     drawMesh(scene.grass[0], {0.15f, 0.44f, 0.19f});
     drawMesh(scene.grass[1], {0.11f, 0.37f, 0.15f});
@@ -252,8 +265,29 @@ void drawPitch(const StadiumLayout& layout, const PitchScene& scene) {
         const ScopedMatrix goalFrame;
         glTranslatef(sign * scene.halfLength, 0.0f, 0.0f);
         glRotatef(sign < 0.0f ? 180.0f : 0.0f, 0.0f, 1.0f, 0.0f);
-        drawGoal(scene);
+        drawGoal(scene, sign < 0.0f);
     }
+}
+
+void drawResponsiveGoalNet(const PitchScene& scene, float deflection) {
+    const ScopedMatrix goalFrame;
+    glTranslatef(scene.halfLength, 0.0f, 0.0f);
+    if (deflection == 0.0f) {
+        drawNetLines(scene.rearNetLines);
+        return;
+    }
+
+    glColor3f(0.78f, 0.81f, 0.84f);
+    glNormal3f(0.0f, 1.0f, 0.0f);
+    glBegin(GL_LINES);
+    for (const auto& vertex : scene.responsiveRearNetLines) {
+        // The envelope is zero along the seams with the stays, floor and roof net.
+        const float u = 2.0f * vertex.z / scene.goalWidth;
+        const float v = vertex.y / scene.goalHeight;
+        const float envelope = (1.0f - u * u) * 4.0f * v * (1.0f - v);
+        glVertex3f(vertex.x + deflection * envelope, vertex.y, vertex.z);
+    }
+    glEnd();
 }
 
 }  // namespace team12
