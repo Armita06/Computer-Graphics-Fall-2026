@@ -137,15 +137,24 @@ void stockedProduct(float x, float y, float z, float height, Color brand, int st
         return;
     }
     const float radius = style == 0 ? .102f : .087f;
-    constexpr int packageSlices = 5;
+    constexpr int packageSlices = 4;
     glPushMatrix();
     glTranslatef(x, y, z);
     drawing::color(brand);
     citylab::shapes::cylinder(radius, height, packageSlices, false);
-    glTranslatef(0, height * .38f, 0);
+    const float labelY = height * .38f;
+    const float labelX = radius * .53f;
     drawing::color(porcelain);
-    citylab::shapes::cylinder(radius + .003f, .045f, packageSlices, false);
-    glTranslatef(0, height * .62f, 0);
+    glBegin(GL_QUADS);
+    for (float side : {-1.f,1.f}) {
+        glNormal3f(side,0,0);
+        glVertex3f(side*labelX,labelY,side*labelX);
+        glVertex3f(side*labelX,labelY,-side*labelX);
+        glVertex3f(side*labelX,labelY+.045f,-side*labelX);
+        glVertex3f(side*labelX,labelY+.045f,side*labelX);
+    }
+    glEnd();
+    glTranslatef(0, height, 0);
     drawing::color(style == 0 ? frame : brand);
     citylab::shapes::disk(radius, packageSlices);
     if (style == 2) {
