@@ -498,7 +498,7 @@ void barrier(ServiceGate gate, float angle) {
                         : Color{.91f,.17f,.12f};
     drawing::luminousPanel(gate.x, .93f, gate.z + .197f, .20f, .085f, .018f, signal);
 }
- 
+
 constexpr float signX = -11.9f;
 constexpr float signZ = 44.8f;
 constexpr float signBase = .44f;
