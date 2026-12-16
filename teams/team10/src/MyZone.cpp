@@ -1,8 +1,10 @@
 #include "citylab/CityLab.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 namespace team10 {
@@ -48,14 +50,27 @@ constexpr Color3 kMetalDark{0.24f, 0.27f, 0.30f};
 // Phase 2 right-side animation constants
 constexpr float kEaseDurationSec = 1.4f;
 constexpr float kDoorTargetDeg = 90.0f;
-constexpr float kAwningMaxDeg = 52.0f;
-constexpr float kAwningPeriodSec = 3.0f;
-constexpr float kMastSwingAmpDeg = 36.0f;
-constexpr float kMastSwingSpeedRad = 1.4f;
-constexpr float kArmTiltAmpDeg = 42.0f;
-constexpr float kArmTiltSpeedRad = 2.1f;
+constexpr float kLanternPeriodSec = 3.0f;
 constexpr float kPathSpeedSegPerSec = 0.12f;
 constexpr int kSparkCount = 140;
+
+struct DoorSpec {
+    float x;
+    float bottomY;
+    float centerZ;
+    float width;
+    float height;
+    Color3 color;
+};
+
+constexpr std::array<DoorSpec, 6> kDoors{{
+    {-22.5f, 0.03f,  30.0f, 2.35f, 2.55f, kCrimson},    // 0: Left Cafe 1 ground
+    {-22.5f, 3.23f,  30.0f, 2.35f, 2.65f, kCrimson},    // 1: Left Cafe 1 upper
+    {-22.5f, 0.03f, -30.0f, 2.35f, 2.75f, kDarkGreen},  // 2: Left Cafe 2 ground
+    { 22.5f, 0.03f,  30.0f, 2.35f, 2.85f, kCrimson},    // 3: Right Roasted Beans
+    { 22.5f, 0.03f,   0.0f, 2.35f, 2.85f, kDarkGreen},  // 4: Right Campfire Cafe
+    { 22.5f, 0.03f, -30.0f, 2.35f, 2.85f, kCrimson},    // 5: Right Cozy Corner
+}};
 
 constexpr float kCafe1Tables[6][2] = {
     {-29.2f, 20.5f}, {-29.2f, 39.5f}, {-25.4f, 20.5f}, {-25.4f, 25.5f}, {-25.4f, 34.5f}, {-25.4f, 39.5f},
@@ -467,22 +482,87 @@ glm::vec3 evalBezierTangent(const CubicBezierSeg& s, float t) {
            3.0f * t * t * (s.p3 - s.p2);
 }
 
-struct RightPhase2State {
-    bool rightDoorOpen{false};
-    float rightDoorAngle{0.0f};
-    float doorStartAngle{0.0f};
-    float doorTargetAngle{0.0f};
-    float doorElapsed{kEaseDurationSec};
+struct DoorAnim {
+    bool open{false};
+    float angle{0.0f};
+    float startAngle{0.0f};
+    float targetAngle{0.0f};
+    float elapsed{kEaseDurationSec};
 
-    // 2. Time-driven eased hanging lantern swing (-24..+24 deg around hook pivot)
+    void reset() {
+        open = false;
+        angle = 0.0f;
+        startAngle = 0.0f;
+        targetAngle = 0.0f;
+        elapsed = kEaseDurationSec;
+    }
+
+    void toggle() {
+        open = !open;
+        startAngle = angle;
+        targetAngle = open ? kDoorTargetDeg : 0.0f;
+        elapsed = 0.0f;
+    }
+
+    void update(float dt) {
+        if (dt <= 0.0f || elapsed >= kEaseDurationSec) return;
+        elapsed = std::min(kEaseDurationSec, elapsed + dt);
+        const float u = elapsed / kEaseDurationSec;
+        angle = startAngle + (targetAngle - startAngle) * easeInOutCubicSmooth(u);
+    }
+};
+
+struct CafeCartRoute {
+    std::vector<CubicBezierSeg> path;
+    float pathU{0.0f};
+    Color3 bodyColor{kCafe2Wood};
+    Color3 accentColor{kCrimson};
+};
+
+// Starts at counter (x = 33.5, z = centerZ), moves along the counter corridor (x = 31.8),
+// exits straight through the -z slit (x = 29.8, z = centerZ - 11.0), stays in the clear
+// outer lane (x = 18.8) between tables/props, and re-enters straight through the +z slit
+// (x = 29.8, z = centerZ + 11.0) back to the counter.
+std::vector<CubicBezierSeg> makeCafeCounterLoop(float centerZ) {
+    const float y = 0.12f;
+    const float slitX = 29.8f;
+    const float laneX = 18.8f;
+
+    // Segment 0: from counter out through -z slit to outer lane entry
+    CubicBezierSeg s0{
+        {33.5f, y, centerZ},
+        {31.8f, y, centerZ - 5.5f},
+        {slitX, y, centerZ - 11.0f},
+        {laneX, y, centerZ - 12.2f},
+    };
+
+    // Segment 1: C1-continuous run along the clear outer lane between table rows
+    CubicBezierSeg s1{
+        s0.p3,
+        2.0f * s0.p3 - s0.p2,
+        {laneX, y, centerZ - 4.0f},
+        {laneX, y, centerZ + 12.2f},
+    };
+
+    // Segment 2: C1-continuous return through +z slit back to the counter
+    CubicBezierSeg s2{
+        s1.p3,
+        2.0f * s1.p3 - s1.p2,
+        {slitX, y, centerZ + 11.0f},
+        {33.5f, y, centerZ},
+    };
+
+    return {s0, s1, s2};
+}
+
+struct RightPhase2State {
+    std::array<DoorAnim, 6> doors{};
+
+    // Time-driven eased hanging lantern swing (-24..+24 deg around hook pivot)
     float elapsedTime{0.0f};
     float lanternSwingAngle{0.0f};
 
-    float mastYawDeg{0.0f};
-    float armPitchDeg{0.0f};
-
-    std::vector<CubicBezierSeg> path;
-    float pathU{0.0f};
+    std::array<CafeCartRoute, 3> carts{};
     bool showPathDebug{true};
 
     struct Spark {
@@ -509,42 +589,29 @@ struct RightPhase2State {
         sp.baseSize = randFloat(rng, 0.09f, 0.17f);
     }
 
-    void initPath() {
-        // Clear service corridor along x in [4.4, 5.4] (east of road x=3.5, west of tables x>=6.4)
-        CubicBezierSeg s0{
-            {4.6f, 0.12f,  42.0f},
-            {5.4f, 0.12f,  32.0f},
-            {4.4f, 0.12f,  22.0f},
-            {4.9f, 0.12f,  12.0f},
-        };
-        // C1 joint 1: Q1 = 2*P3 - P2 = (5.4, 0.12, 2.0)
-        CubicBezierSeg s1{
-            s0.p3,
-            2.0f * s0.p3 - s0.p2,
-            {4.4f, 0.12f,  -6.0f},
-            {4.9f, 0.12f, -16.0f},
-        };
-        // C1 joint 2: R1 = 2*Q3 - Q2 = (5.4, 0.12, -26.0)
-        CubicBezierSeg s2{
-            s1.p3,
-            2.0f * s1.p3 - s1.p2,
-            {4.4f, 0.12f, -34.0f},
-            {5.2f, 0.12f, -42.0f},
-        };
-        path = {s0, s1, s2};
+    void initPaths() {
+        carts[0].path = makeCafeCounterLoop( 30.0f);
+        carts[0].bodyColor = kDarkCream;
+        carts[0].accentColor = kCrimson;
+
+        carts[1].path = makeCafeCounterLoop(  0.0f);
+        carts[1].bodyColor = kCafe2Wood;
+        carts[1].accentColor = kDarkGreen;
+
+        carts[2].path = makeCafeCounterLoop(-30.0f);
+        carts[2].bodyColor = kDarkCream;
+        carts[2].accentColor = kCrimson;
     }
 
     void reset() {
-        rightDoorOpen = false;
-        rightDoorAngle = 0.0f;
-        doorStartAngle = 0.0f;
-        doorTargetAngle = 0.0f;
-        doorElapsed = kEaseDurationSec;
+        for (auto& d : doors) {
+            d.reset();
+        }
         elapsedTime = 0.0f;
         lanternSwingAngle = 0.0f;
-        mastYawDeg = 0.0f;
-        armPitchDeg = 0.0f;
-        pathU = 0.0f;
+        carts[0].pathU = 0.0f;
+        carts[1].pathU = 1.0f;
+        carts[2].pathU = 2.0f;
         showPathDebug = true;
         rng = 20261216u;
         sparks.assign(kSparkCount, Spark{});
@@ -554,34 +621,40 @@ struct RightPhase2State {
         }
     }
 
-    void toggleRightDoor() {
-        rightDoorOpen = !rightDoorOpen;
-        doorStartAngle = rightDoorAngle;
-        doorTargetAngle = rightDoorOpen ? kDoorTargetDeg : 0.0f;
-        doorElapsed = 0.0f;
+    void toggleNearestDoor(const glm::vec3& pos) {
+        size_t bestIdx = 0;
+        float bestDistSq = std::numeric_limits<float>::max();
+        for (size_t i = 0; i < kDoors.size(); ++i) {
+            const float doorMidY = kDoors[i].bottomY + kDoors[i].height * 0.5f;
+            const float dx = pos.x - kDoors[i].x;
+            const float dy = pos.y - doorMidY;
+            const float dz = pos.z - kDoors[i].centerZ;
+            const float distSq = dx * dx + dy * dy + dz * dz;
+            if (distSq < bestDistSq) {
+                bestDistSq = distSq;
+                bestIdx = i;
+            }
+        }
+        doors[bestIdx].toggle();
     }
 
     void update(float dt) {
         if (dt <= 0.0f) return;
         elapsedTime += dt;
 
-        if (doorElapsed < kEaseDurationSec) {
-            doorElapsed = std::min(kEaseDurationSec, doorElapsed + dt);
-            const float u = doorElapsed / kEaseDurationSec;
-            rightDoorAngle = doorStartAngle +
-                             (doorTargetAngle - doorStartAngle) * easeInOutCubicSmooth(u);
+        for (auto& d : doors) {
+            d.update(dt);
         }
 
-        // Time-driven eased lantern swing (-24 deg .. +24 deg)
-        const float phase = std::fmod(elapsedTime, kAwningPeriodSec) / kAwningPeriodSec;
+        const float phase = std::fmod(elapsedTime, kLanternPeriodSec) / kLanternPeriodSec;
         const float tri = (phase < 0.5f) ? (phase * 2.0f) : ((1.0f - phase) * 2.0f);
         lanternSwingAngle = -24.0f + 48.0f * easeInOutCubicSmooth(tri);
 
-        mastYawDeg = kMastSwingAmpDeg * std::sin(kMastSwingSpeedRad * elapsedTime);
-        armPitchDeg = kArmTiltAmpDeg * std::sin(kArmTiltSpeedRad * elapsedTime);
-
-        if (!path.empty()) {
-            pathU = std::fmod(pathU + kPathSpeedSegPerSec * dt, static_cast<float>(path.size()));
+        for (auto& cart : carts) {
+            if (!cart.path.empty()) {
+                cart.pathU = std::fmod(cart.pathU + kPathSpeedSegPerSec * dt,
+                                       static_cast<float>(cart.path.size()));
+            }
         }
 
         const glm::vec3 gravity(0.0f, -4.8f, 0.0f);
@@ -610,19 +683,27 @@ void drawRightCafeBuilding(float centerZ, float yawDeg, int cafeStyle, Color3 wa
     const float halfD = depthZ * 0.5f;        // 11.0f
     const float wallH = 4.0f;
 
-    // LEVEL 1: Building Root Coordinate Frame
     glPushMatrix();
     glTranslatef(midX, 0.0f, centerZ);
     glRotatef(yawDeg, 0.0f, 1.0f, 0.0f);
 
-    // LEVEL 2A: Structural Shell & Exterior Frame
     glPushMatrix();
     glTranslatef(0.0f, 0.0f, 0.0f);
 
     drawBox(-halfW - 1.35f, 0.03f, 0.0f, 2.7f, 0.06f, depthZ + 1.2f, kStonePathColor);
+
+    // Back (+x) wall
     drawBox(halfW, wallH * 0.5f, 0.0f, 0.26f, wallH, depthZ, wallCol);
-    drawBox(0.0f, wallH * 0.5f, halfD, widthX, wallH, 0.26f, wallCol);
-    drawBox(0.0f, wallH * 0.5f, -halfD, widthX, wallH, 0.26f, wallCol);
+
+    // Both side walls (-z and +z): 2.70m slit centered at local X = +0.30f ([-1.05, +1.65]),
+    // clear of wall segments and flush with top of wall so nothing clips at the top.
+    for (float sideSign : {-1.0f, 1.0f}) {
+        const float sz = sideSign * halfD;
+        drawBox(-4.025f, wallH * 0.5f, sz, 5.95f, wallH, 0.26f, wallCol);
+        drawBox( 4.325f, wallH * 0.5f, sz, 5.35f, wallH, 0.26f, wallCol);
+        drawBox( 0.30f, wallH - 0.15f, sz, 2.70f, 0.30f, 0.26f, trimCol);
+    }
+
     drawBox(-halfW, 3.45f, 0.0f, 0.30f, 1.10f, depthZ, trimCol);
 
     for (float pz : {-halfD + 0.15f, -4.8f, -1.3f, 1.3f, 4.8f, halfD - 0.15f}) {
@@ -631,13 +712,12 @@ void drawRightCafeBuilding(float centerZ, float yawDeg, int cafeStyle, Color3 wa
     drawBox(-halfW, 0.45f, -6.1f, 0.24f, 0.90f, 9.2f, wallCol);
     drawBox(-halfW, 0.45f,  6.1f, 0.24f, 0.90f, 9.2f, wallCol);
 
-    drawBox(-0.2f, wallH + 0.18f, 0.0f, widthX + 0.9f, 0.36f, depthZ + 0.8f, trimCol);
+    drawBox(-0.2f, wallH + 0.22f, 0.0f, widthX + 0.9f, 0.28f, depthZ, trimCol);
     drawBox(0.0f, wallH + 0.65f, 0.0f, widthX - 1.2f, 0.60f, depthZ - 1.6f, accentCol);
 
     drawText3x5FacingMinusX(signText, -halfW - 0.20f, 3.82f, -4.2f, 0.12f, 0.06f, kDarkCream);
-    glPopMatrix();  // End Level 2A
+    glPopMatrix();
 
-    // LEVEL 2B: Interior Floor, Counter & Dining Frame
     glPushMatrix();
     glTranslatef(0.0f, 0.03f, 0.0f);
 
@@ -701,88 +781,74 @@ void drawRightCafeBuilding(float centerZ, float yawDeg, int cafeStyle, Color3 wa
         drawBox(-halfW - 2.2f, 3.12f, -halfD + 1.1f, 0.65f, 0.35f, 0.65f, accentCol);
     }
 
-    glPopMatrix();  // End Level 2B
-    glPopMatrix();  // End Level 1
+    glPopMatrix();
+    glPopMatrix();
 }
 
-void drawRightSwingingLantern(float swingAngleDeg) {
-    // Static post + crossarm at (18.5, 0.02, 10.5)
+void drawRoastedBeansLantern(float swingAngleDeg) {
     glPushMatrix();
-    glTranslatef(18.5f, 0.02f, 10.5f);
+    glTranslatef(20.6f, 0.02f, 17.8f);
     drawBox(0.0f, 0.15f, 0.0f, 0.70f, 0.30f, 0.70f, kMetalDark);
     drawCylinder(0.0f, 0.30f, 0.0f, 0.10f, 2.90f, 8, kTimber);
-    drawBox(-0.55f, 3.10f, 0.0f, 1.25f, 0.10f, 0.10f, kMetalDark);
+    drawBox(0.45f, 3.10f, 0.0f, 1.05f, 0.10f, 0.10f, kMetalDark);
 
-    // Pivot at hook p = (-1.05, 3.05, 0.0) using T(p) * R * T(-p)
-    glTranslatef(-1.05f, 3.05f, 0.0f);
+    glTranslatef(0.92f, 3.05f, 0.0f);
     glRotatef(swingAngleDeg, 0.0f, 0.0f, 1.0f);
-    glTranslatef( 1.05f, -3.05f, 0.0f);
+    glTranslatef(-0.92f, -3.05f, 0.0f);
 
-    drawCylinder(-1.05f, 2.75f, 0.0f, 0.02f, 0.30f, 6, kMetalDark);
-    drawBox(-1.05f, 2.52f, 0.0f, 0.34f, 0.44f, 0.34f, kCrimson);
-    drawBox(-1.05f, 2.52f, 0.0f, 0.24f, 0.30f, 0.38f, {0.98f, 0.84f, 0.42f});
+    drawCylinder(0.92f, 2.75f, 0.0f, 0.02f, 0.30f, 6, kMetalDark);
+    drawBox(0.92f, 2.52f, 0.0f, 0.34f, 0.44f, 0.34f, kCrimson);
+    drawBox(0.92f, 2.52f, 0.0f, 0.24f, 0.30f, 0.38f, {0.98f, 0.84f, 0.42f});
     glPopMatrix();
 }
 
-void drawRightCafeSignCrane(const RightPhase2State& st) {
-    // Level 1: Root pedestal frame on right patio
-    glPushMatrix();
-    glTranslatef(18.5f, 0.02f, -10.5f);
-    drawBox(0.0f, 0.25f, 0.0f, 0.90f, 0.50f, 0.90f, kMetalDark);
-
-    // Level 2: Rotating mast joint (Y-axis)
-    glTranslatef(0.0f, 0.50f, 0.0f);
-    glRotatef(st.mastYawDeg, 0.0f, 1.0f, 0.0f);
-    drawCylinder(0.0f, 0.0f, 0.0f, 0.12f, 2.40f, 8, kTimber);
-
-    // Level 3: Pivoting lantern arm joint (Z-axis)
-    glTranslatef(0.0f, 2.40f, 0.0f);
-    glRotatef(st.armPitchDeg, 0.0f, 0.0f, 1.0f);
-    drawBox(0.75f, 0.0f, 0.0f, 1.60f, 0.10f, 0.10f, kMetalDark);
-    drawBox(1.45f, -0.45f, 0.0f, 0.45f, 0.70f, 0.14f, kDarkGreen);
-    glPopMatrix();
-}
-
-void drawRightBezierPathAndCart(const RightPhase2State& st) {
-    if (st.path.empty()) return;
-
+void drawRightCafeCarts(const RightPhase2State& st) {
     if (st.showPathDebug) {
         glLineWidth(2.5f);
-        glBegin(GL_LINE_STRIP);
-        glColor3f(0.95f, 0.82f, 0.20f);
-        for (const auto& seg : st.path) {
-            constexpr int kSamples = 24;
-            for (int i = 0; i <= kSamples; ++i) {
-                const float t = static_cast<float>(i) / static_cast<float>(kSamples);
-                const glm::vec3 pt = evalBezierPoint(seg, t);
-                glVertex3f(pt.x, pt.y + 0.05f, pt.z);
-            }
-        }
-        glEnd();
+        for (const auto& cart : st.carts) {
+            if (cart.path.empty()) continue;
 
-        glBegin(GL_LINE_STRIP);
-        glColor3f(0.30f, 0.85f, 0.95f);
-        for (const auto& seg : st.path) {
-            glVertex3f(seg.p0.x, seg.p0.y + 0.08f, seg.p0.z);
-            glVertex3f(seg.p1.x, seg.p1.y + 0.08f, seg.p1.z);
-            glVertex3f(seg.p2.x, seg.p2.y + 0.08f, seg.p2.z);
-            glVertex3f(seg.p3.x, seg.p3.y + 0.08f, seg.p3.z);
+            glBegin(GL_LINE_STRIP);
+            glColor3f(cart.accentColor.r, cart.accentColor.g, cart.accentColor.b);
+            for (const auto& seg : cart.path) {
+                constexpr int kSamples = 24;
+                for (int i = 0; i <= kSamples; ++i) {
+                    const float t = static_cast<float>(i) / static_cast<float>(kSamples);
+                    const glm::vec3 pt = evalBezierPoint(seg, t);
+                    glVertex3f(pt.x, pt.y + 0.05f, pt.z);
+                }
+            }
+            glEnd();
+
+            glBegin(GL_LINE_STRIP);
+            glColor3f(0.30f, 0.85f, 0.95f);
+            for (const auto& seg : cart.path) {
+                glVertex3f(seg.p0.x, seg.p0.y + 0.08f, seg.p0.z);
+                glVertex3f(seg.p1.x, seg.p1.y + 0.08f, seg.p1.z);
+                glVertex3f(seg.p2.x, seg.p2.y + 0.08f, seg.p2.z);
+                glVertex3f(seg.p3.x, seg.p3.y + 0.08f, seg.p3.z);
+            }
+            glEnd();
         }
-        glEnd();
     }
 
-    const int segIdx = std::min(static_cast<int>(st.pathU), static_cast<int>(st.path.size()) - 1);
-    const float localT = st.pathU - static_cast<float>(segIdx);
-    const glm::vec3 pos = evalBezierPoint(st.path[segIdx], localT);
-    const glm::vec3 tan = evalBezierTangent(st.path[segIdx], localT);
-    const float yawDeg = std::atan2(tan.x, tan.z) * (180.0f / kPi);
+    for (const auto& cart : st.carts) {
+        if (cart.path.empty()) continue;
 
-    glPushMatrix();
-    glTranslatef(pos.x, pos.y, pos.z);
-    glRotatef(yawDeg, 0.0f, 1.0f, 0.0f);
-    drawBox(0.0f, 0.45f, 0.0f, 0.90f, 0.60f, 1.40f, kCafe2Wood);
-    drawBox(0.0f, 0.82f, 0.55f, 0.35f, 0.15f, 0.25f, kCrimson);
-    glPopMatrix();
+        const int segIdx = std::min(static_cast<int>(cart.pathU),
+                                    static_cast<int>(cart.path.size()) - 1);
+        const float localT = cart.pathU - static_cast<float>(segIdx);
+        const glm::vec3 pos = evalBezierPoint(cart.path[segIdx], localT);
+        const glm::vec3 tan = evalBezierTangent(cart.path[segIdx], localT);
+        const float yawDeg = std::atan2(tan.x, tan.z) * (180.0f / kPi);
+
+        glPushMatrix();
+        glTranslatef(pos.x, pos.y, pos.z);
+        glRotatef(yawDeg, 0.0f, 1.0f, 0.0f);
+        drawBox(0.0f, 0.42f, 0.0f, 0.78f, 0.52f, 1.15f, cart.bodyColor);
+        drawBox(0.0f, 0.74f, 0.42f, 0.34f, 0.14f, 0.24f, cart.accentColor);
+        glPopMatrix();
+    }
 }
 
 void drawRightCampfireSparks(const RightPhase2State& st) {
@@ -834,18 +900,12 @@ public:
         buildGlassScene();
         glEndList();
 
-        rightAnim_.initPath();
+        rightAnim_.initPaths();
         rightAnim_.reset();
     }
 
     void update(const citylab::Frame& frame) override {
-        const float target = doorsOpen_ ? 90.0f : 0.0f;
-        const float step = 4.0f;
-        if (doorAngle_ < target) {
-            doorAngle_ = std::min(target, doorAngle_ + step);
-        } else if (doorAngle_ > target) {
-            doorAngle_ = std::max(target, doorAngle_ - step);
-        }
+        lastPlayerPos_ = frame.cameraPosition;
         rightAnim_.update(frame.dt);
     }
 
@@ -853,10 +913,11 @@ public:
         (void)ctx;
         if (scenery_ != 0) glCallList(scenery_);
 
-        // Left side doors (untouched)
-        drawAnimatedDoor(-22.5f, 0.03f, 30.0f, 2.35f, 2.55f, kCrimson);
-        drawAnimatedDoor(-22.5f, 3.23f, 30.0f, 2.35f, 2.65f, kCrimson);
-        drawAnimatedDoor(-22.5f, 0.03f, -30.0f, 2.35f, 2.75f, kDarkGreen);
+        for (size_t i = 0; i < 3; ++i) {
+            const auto& spec = kDoors[i];
+            drawAnimatedDoor(spec.x, spec.bottomY, spec.centerZ, spec.width, spec.height, spec.color,
+                             rightAnim_.doors[i].angle);
+        }
 
         if (glassList_ != 0) {
             glEnable(GL_BLEND);
@@ -867,30 +928,26 @@ public:
             glDisable(GL_BLEND);
         }
 
-        // Right side doors using eased rightAnim_.rightDoorAngle
-        drawAnimatedDoor(22.5f, 0.03f,  30.0f, 2.35f, 2.85f, kCrimson,   rightAnim_.rightDoorAngle);
-        drawAnimatedDoor(22.5f, 0.03f,   0.0f, 2.35f, 2.85f, kDarkGreen, rightAnim_.rightDoorAngle);
-        drawAnimatedDoor(22.5f, 0.03f, -30.0f, 2.35f, 2.85f, kCrimson,   rightAnim_.rightDoorAngle);
+        for (size_t i = 3; i < kDoors.size(); ++i) {
+            const auto& spec = kDoors[i];
+            drawAnimatedDoor(spec.x, spec.bottomY, spec.centerZ, spec.width, spec.height, spec.color,
+                             rightAnim_.doors[i].angle);
+        }
 
-        // Right side Phase 2 dynamic geometry
-        drawRightSwingingLantern(rightAnim_.lanternSwingAngle);
-        drawRightCafeSignCrane(rightAnim_);
-        drawRightBezierPathAndCart(rightAnim_);
+        drawRoastedBeansLantern(rightAnim_.lanternSwingAngle);
+        drawRightCafeCarts(rightAnim_);
         drawRightCampfireSparks(rightAnim_);
     }
 
     void reset() override {
-        doorsOpen_ = false;
-        doorAngle_ = 0.0f;
         rightAnim_.reset();
     }
 
     void onKey(int key) override {
-        if (key == 'o' || key == 'O') {
-            doorsOpen_ = !doorsOpen_;
-            rightAnim_.toggleRightDoor();
+        if (key == 'o') {
+            rightAnim_.toggleNearestDoor(lastPlayerPos_);
         }
-        if (key == 'b' || key == 'B') {
+        if (key == 'b') {
             rightAnim_.showPathDebug = !rightAnim_.showPathDebug;
         }
     }
@@ -926,8 +983,7 @@ private:
     float halfD_ = 50.0f;
     GLuint scenery_ = 0;
     GLuint glassList_ = 0;
-    bool doorsOpen_ = false;
-    float doorAngle_ = 0.0f;
+    glm::vec3 lastPlayerPos_{kDoors[0].x, kDoors[0].bottomY + kDoors[0].height * 0.5f, kDoors[0].centerZ};
     RightPhase2State rightAnim_;
     std::vector<AABB> colliders_;
     std::vector<LeftProp> leftProps_;
@@ -971,10 +1027,6 @@ private:
         drawBox(0.0f, height * 0.5f, width * 0.5f, 0.10f, height, width, color);
         drawBox(0.08f, height * 0.48f, width * 0.85f, 0.05f, 0.35f, 0.06f, kDarkCream);
         glPopMatrix();
-    }
-
-    void drawAnimatedDoor(float x, float bottomY, float centerZ, float width, float height, Color3 color) const {
-        drawAnimatedDoor(x, bottomY, centerZ, width, height, color, doorAngle_);
     }
 
     bool isClearForLeftProp(float x, float z, float margin) const {
@@ -1087,6 +1139,8 @@ private:
     bool isClearForRightProp(float x, float z, float margin) const {
         if (x < kRoadHalfW + margin || x > halfW_ - margin) return false;
         if (z < -halfD_ + margin || z > halfD_ - margin) return false;
+        // Keep outdoor props clear of the x = 18.8 cart lane
+        if (std::abs(x - 18.8f) < 2.8f) return false;
         return true;
     }
 
@@ -1096,7 +1150,7 @@ private:
         if (grassBandWidth < 7.0f) return;
 
         const float row1X = roadRightEdge + std::min(4.8f, grassBandWidth * 0.40f);
-        const float row2X = roadRightEdge + std::min(8.6f, grassBandWidth * 0.68f);
+        const float row2X = roadRightEdge + std::min(10.6f, grassBandWidth * 0.68f);
 
         const float startZ = halfD_ - 10.0f;
         const float endZ = -halfD_ + 10.0f;
@@ -1123,9 +1177,9 @@ private:
             const float z2 = z - stepZ * 0.5f;
             const float jitter2 = randFloat(rng, -0.25f, 0.25f);
             const float yaw2 = randFloat(rng, -14.0f, 14.0f);
-            if (z2 >= endZ && isClearForRightProp(row2X + 2.0f + jitter2, z2, 1.8f)) {
+            if (z2 >= endZ && isClearForRightProp(row2X + jitter2, z2, 1.8f)) {
                 RightProp t2;
-                t2.x = row2X + 2.0f + jitter2;
+                t2.x = row2X + jitter2;
                 t2.y = kGroundY;
                 t2.z = z2;
                 t2.w = 2.8f;
@@ -1142,8 +1196,12 @@ private:
         if (x < kRoadHalfW + margin || x > halfW_ - margin) return false;
         if (z < -halfD_ + margin || z > halfD_ - margin) return false;
 
+        // Keep trees clear of the x = 18.8 cart lane and both side slits
+        if (std::abs(x - 18.8f) < 2.8f) return false;
+
         for (float cz : {30.0f, 0.0f, -30.0f}) {
             if (x > 19.0f && x < 37.5f && std::abs(z - cz) < 12.2f) return false;
+            if (x > 27.0f && x < 32.6f && std::abs(std::abs(z - cz) - 11.0f) < 4.5f) return false;
         }
 
         if (x > 13.2f && x < 22.8f && std::abs(z) < 10.5f) return false;
@@ -1298,8 +1356,14 @@ private:
 
         for (float cz : {30.0f, 0.0f, -30.0f}) {
             addBoxCollider(36.5f, 0.0f, cz, 0.35f, 4.0f, 22.0f);
-            addBoxCollider(29.5f, 0.0f, cz + 11.0f, 14.0f, 4.0f, 0.35f);
-            addBoxCollider(29.5f, 0.0f, cz - 11.0f, 14.0f, 4.0f, 0.35f);
+
+            // Both -z and +z side walls leave a 2.70m slit centered at x = 29.8f
+            for (float sideSign : {-1.0f, 1.0f}) {
+                const float sz = cz + sideSign * 11.0f;
+                addBoxCollider(25.475f, 0.0f, sz, 5.95f, 4.0f, 0.35f);
+                addBoxCollider(33.825f, 0.0f, sz, 5.35f, 4.0f, 0.35f);
+            }
+
             addBoxCollider(22.5f, 0.0f, cz - 6.15f, 0.35f, 4.0f, 9.7f);
             addBoxCollider(22.5f, 0.0f, cz + 6.15f, 0.35f, 4.0f, 9.7f);
             addBoxCollider(33.5f, 0.0f, cz, 1.45f, 1.15f, 7.0f);
