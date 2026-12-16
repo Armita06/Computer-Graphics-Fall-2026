@@ -26,7 +26,7 @@ void arm(double seconds) {
     const float s = std::sin(float(std::fmod(seconds, 9.0)) * 2*pi/9);
     const float e = std::sin(float(std::fmod(seconds, 9.0)) * 2*pi/9 + .55f);
     glPushMatrix(); // Wash root -> shoulder -> elbow -> brush spindle.
-    glTranslatef(-2.51f,3.02f,-1.0f);
+    glTranslatef(-2.51f,2.79f,-1.0f);
     joint(0,0,0);
     glRotatef(16.f + 19.f*s,0,0,1);
     block(.91f,0,0,1.82f,.24f,.28f,aqua);
@@ -77,7 +77,7 @@ void WashStation::build(citylab::Context& ctx) {
     block(x,4.14f,z,5.75f,.15f,7.22f,steel);
     block(x,3.86f,z+3.46f,5.65f,.43f,.24f,aqua);
     drawWayfindingLabel(x-1.42f,3.81f,z+3.59f,"CAR WASH");
-    block(x-2.51f,2.50f,z-1,.24f,1.05f,.29f,steel);
+    block(x-2.51f,2.39f,z-1,.24f,.81f,.29f,steel);
     for (int i=0;i<5;++i)
         block(x,2.96f,z-2.4f+i*1.04f,4.08f,.08f,.08f,aqua);
     paving(x,.032f,z,1.3f,7.53f,{.26f,.39f,.39f});
