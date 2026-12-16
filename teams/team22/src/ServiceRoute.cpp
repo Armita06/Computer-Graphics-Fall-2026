@@ -42,6 +42,7 @@ ServiceRoute::ServiceRoute() {
 }
 
 void ServiceRoute::drawVehicle(double seconds) const {
+    const float wheelDegrees = float(std::fmod(seconds * speedMetersPerSecond / wheelRadius * 180.0 / 3.141592653589793, 360.0));
     const float wrapped = float(std::fmod(seconds * speedMetersPerSecond, meters_.back()));
     const float traveled = wrapped < meters_.back() ? wrapped : 0.f;
     const auto it = std::upper_bound(meters_.begin(), meters_.end(), traveled);
@@ -67,7 +68,7 @@ void ServiceRoute::drawVehicle(double seconds) const {
             glPushMatrix();
             glTranslatef(side*.70f,wheelRadius,z);
             glRotatef(-side*90,0,0,1);
-            glRotatef(-side * float(std::fmod(seconds * speedMetersPerSecond / wheelRadius * 180.0 / 3.141592653589793, 360.0)),0,1,0);
+            glRotatef(side * wheelDegrees,0,1,0);
             color(trim);
             citylab::shapes::cylinder(wheelRadius,.18f,12);
             block(0,.185f,0,.33f,.027f,.061f,paint);
