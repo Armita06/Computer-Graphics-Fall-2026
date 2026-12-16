@@ -41,15 +41,16 @@ private:
         const auto sample = [this](float a,float b) {
             return std::uniform_real_distribution<float>(a,b)(random_);
         };
-        const float angle = sample(-.46f,.46f), speed = sample(1.25f,2.8f);
-        d = {{sample(-1.85f,1.85f),2.88f,sample(-2.8f,1.8f)},
-             {speed*std::sin(angle),-speed*std::cos(angle),sample(-.58f,.58f)},
-             0,sample(.43f,.52f)};
+        const float angle = sample(-.18f,.18f), speed = sample(1.25f,2.8f);
+        d = {{sample(-.77f,.77f),2.88f,sample(-1.50f,1.50f)},
+             {speed*std::sin(angle),-speed*std::cos(angle),sample(-.22f,.22f)},
+             0,sample(.51f,.69f)};
     }
     void step(float dt) {
         for (auto& d : drops_) {
             integrate(d,dt);
-            if (d.age >= d.life || d.p.y <= .08f) emit(d);
+            const float surface = std::abs(d.p.x)<.72f && std::abs(d.p.z)<.64f ? 1.36f : .84f;
+            if (d.age >= d.life || d.p.y <= surface) emit(d);
         }
     }
 };

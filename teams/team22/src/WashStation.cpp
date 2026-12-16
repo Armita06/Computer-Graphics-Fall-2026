@@ -22,7 +22,7 @@ void joint(float x, float y, float z) {
 
 void arm(const WashPose& pose) {
     glPushMatrix(); // Wash root -> shoulder -> elbow -> brush spindle.
-    glTranslatef(-2.51f,2.79f,-1.0f);
+    glTranslatef(-2.51f,2.79f,-.22f);
     joint(0,0,0);
     glRotatef(pose.shoulder,0,0,1);
     block(.91f,0,0,1.82f,.24f,.28f,aqua);
@@ -32,12 +32,19 @@ void arm(const WashPose& pose) {
     block(.69f,0,0,1.38f,.19f,.24f,aqua);
     glTranslatef(1.38f,0,0);
     joint(0,0,0);
+    glRotatef(-pose.shoulder-pose.elbow,0,0,1); // keep brush spindle vertical
     glRotatef(pose.brush,0,1,0);
     block(0,-.52f,0,.19f,.95f,.19f,steel);
-    for (int i = 0; i < 6; ++i) {
+    // A dense cylindrical brush rather than disconnected paddles.
+    glPushMatrix();
+    glTranslatef(0,-.99f,0);
+    color({.12f,.34f,.35f});
+    citylab::shapes::cylinder(.30f,.64f,12);
+    glPopMatrix();
+    for (int i=0;i<12;++i) {
         glPushMatrix();
         glRotatef(30.f*i,0,1,0);
-        block(0,-.68f,0,.76f,.64f,.08f,i%2 ? cream : aqua);
+        block(.329f,-.68f,0,.115f,.64f,.115f,i%3 ? aqua : cream);
         glPopMatrix();
     }
     glPopMatrix();
@@ -60,7 +67,7 @@ void WashStation::build(citylab::Context& ctx) {
     block(x,4.14f,z,5.75f,.15f,7.22f,steel);
     block(x,3.86f,z+3.46f,5.65f,.43f,.24f,aqua);
     drawWayfindingLabel(x-1.42f,3.81f,z+3.59f,"CAR WASH");
-    block(x-2.51f,2.39f,z-1,.24f,.81f,.29f,steel);
+    block(x-2.51f,2.39f,z-.22f,.24f,.81f,.29f,steel);
     for (int i=0;i<5;++i)
         block(x,2.96f,z-2.4f+i*1.04f,4.08f,.08f,.08f,aqua);
     paving(x,.032f,z,1.3f,7.53f,{.26f,.39f,.39f});
@@ -70,9 +77,9 @@ void WashStation::reset() {
     spray_.reset();
     pose_ = WashPose::at(0, shutter_.position(0));
 }
-void WashStation::update(float dt, double seconds) {
-    spray_.update(dt);
-    pose_ = WashPose::at(seconds, shutter_.position(seconds));
+void WashStation::update(float dt, double seconds, float washSeconds) {
+    pose_ = WashPose::at(washSeconds, shutter_.position(seconds));
+    if(pose_.spraying) spray_.update(dt);
 }
 
 void WashStation::draw() const {
@@ -89,6 +96,7 @@ void WashStation::draw() const {
         glPopMatrix();
     }
     arm(pose_);
+    if (!pose_.spraying) { glPopMatrix(); return; }
     glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT);
     glDisable(GL_LIGHTING);
     glDisable(GL_CULL_FACE);

@@ -11,7 +11,7 @@ class WashStation {
 public:
     void build(citylab::Context& ctx);
     void reset();
-    void update(float dt, double seconds);
+    void update(float dt, double seconds, float washSeconds);
     void draw() const;
 private:
     WaterSpray spray_;

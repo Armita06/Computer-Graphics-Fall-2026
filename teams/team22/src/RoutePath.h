@@ -1,4 +1,5 @@
 #pragma once
+#include "Motion.h"
 #include <array>
 #include <algorithm>
 #include <cmath>
@@ -11,28 +12,27 @@ struct RoutePose {
     bool stopped = false;
     float speed = 0;
     bool braking = false;
+    float washSeconds = -1; // nonnegative only while the car is parked under the wash
+    float gateAngle = 0;
 };
 
 class RoutePath {
 public:
-    static constexpr int pieces = 6;
-    static constexpr int samples = 96;
-    static constexpr float speedMetersPerSecond = 5.f;
-    static constexpr float wheelRadius = .27f;
+    static constexpr int pieces = 12, samples = 96, queueIndex = 10;
+    static constexpr float speedMetersPerSecond = 3.f, wheelRadius = .32f;
+    static constexpr float rampSeconds = 1.2f, waitSeconds = 3.f, washSeconds = 12.f;
     using Cubic = std::array<glm::vec2, 4>;
     RoutePath();
     RoutePose pose(double seconds) const;
     float length() const { return meters_.back(); }
-    static constexpr float rampSeconds = 1.6f, waitSeconds = 3.f;
     double cycleSeconds() const {
-        return double(length())/speedMetersPerSecond + rampSeconds + waitSeconds;
+        return double(length())/speedMetersPerSecond + 2*rampSeconds + waitSeconds + washSeconds;
     }
     const auto& curves() const { return curves_; }
 private:
     std::array<Cubic, pieces> curves_{};
     std::array<float, pieces*samples+1> meters_{};
 };
-
 
 inline glm::vec2 point(const std::array<glm::vec2, 4>& c, float u) {
     const auto a = glm::mix(c[0], c[1], u);
@@ -47,62 +47,76 @@ inline glm::vec2 tangent(const std::array<glm::vec2, 4>& c, float u) {
 }
 
 inline RoutePath::RoutePath() {
-    // Loop inside the open arrival apron, clear of the street opening.
+    // Start beneath the wash; leave through the rear, return along the
+    // adjacent fuel lane, turn in the arrival apron, and queue before the wash.
     constexpr std::array<glm::vec2, pieces> knots{{
-        {-29,34}, {-24,29.5f}, {-13,29.5f}, {-8,34}, {-13,39}, {-24,39}
+        {-17,-3}, {-17,-8.7f}, {-12.5f,-10.2f}, {-11.7f,-5},
+        {-11.7f,7}, {-11.7f,25}, {-12,33}, {-19.3f,34},
+        {-19.3f,25}, {-19.3f,12}, {-17,5}, {-17,1}
     }};
-    for (int i = 0; i < pieces; ++i) {
-        const auto a = knots[(i + pieces - 1) % pieces], b = knots[i];
-        const auto c = knots[(i + 1) % pieces], d = knots[(i + 2) % pieces];
-        curves_[i] = {b, b + (c-a)/6.f, c - (d-b)/6.f, c};
-        auto previous = b;
-        for (int j = 1; j <= samples; ++j) {
-            const auto next = point(curves_[i], float(j)/samples);
-            const int index = i*samples + j;
-            meters_[index] = meters_[index-1] + glm::length(next-previous);
-            previous = next;
+    for (int i=0;i<pieces;++i) {
+        const auto a=knots[(i+pieces-1)%pieces], b=knots[i];
+        const auto c=knots[(i+1)%pieces], d=knots[(i+2)%pieces];
+        auto out=(c-a)/6.f, in=(d-b)/6.f;
+        // Straight tangents at the wash stop and entry keep the car centered.
+        if (i==0 || i==10 || i==11) out.x=0;
+        if ((i+1)%pieces==0 || i+1==10 || i+1==11) in.x=0;
+        curves_[i]={b,b+out,c-in,c};
+        auto previous=b;
+        for(int j=1;j<=samples;++j) {
+            const auto next=point(curves_[i],float(j)/samples);
+            const int index=i*samples+j;
+            meters_[index]=meters_[index-1]+glm::length(next-previous);
+            previous=next;
         }
     }
 }
 
 inline RoutePose RoutePath::pose(double seconds) const {
-    constexpr float rampMeters = speedMetersPerSecond * rampSeconds / 2;
-    const float queueMeters = meters_[2*samples];
-    const float slowAt = (queueMeters-rampMeters) / speedMetersPerSecond;
-    const float stopAt = slowAt + rampSeconds;
-    const float leaveAt = stopAt + waitSeconds;
-    const double cycle = cycleSeconds();
-    seconds = std::isfinite(seconds) ? std::max(0.0, seconds) : 0.0;
-    const float time = float(std::fmod(seconds, cycle));
-    float traveled, speed = speedMetersPerSecond;
-    bool braking = false;
-    if (time < slowAt) {
-        traveled = time * speedMetersPerSecond;
-    } else if (time < stopAt) {
-        const float u = (time-slowAt)/rampSeconds;
-        traveled = queueMeters - rampMeters*(1-u)*(1-u);
-        speed *= (1-u);
-        braking = true;
-    } else if (time < leaveAt) {
-        traveled = queueMeters;
-        speed = 0;
-        braking = true;
-    } else if (time < leaveAt + rampSeconds) {
-        const float u = (time-leaveAt)/rampSeconds;
-        traveled = queueMeters + rampMeters*u*u;
-        speed *= u;
+    constexpr float rampMeters = speedMetersPerSecond*rampSeconds/2;
+    const float queueMeters=meters_[queueIndex*samples];
+    const double cycle=cycleSeconds();
+    seconds=std::isfinite(seconds)?std::max(0.0,seconds):0.0;
+    const float time=float(std::fmod(seconds,cycle));
+    const float queueStart=washSeconds+queueMeters/speedMetersPerSecond+rampSeconds;
+    const float queueEnd=queueStart+waitSeconds;
+    float traveled=0, speed=0, wash=-1, gate=0;
+    bool braking=true;
+    // Each leg starts and ends with a symmetric constant-acceleration ramp.
+    auto leg=[&](float t,float distance) {
+        const float duration=distance/speedMetersPerSecond+rampSeconds;
+        if(t<rampSeconds) {
+            const float u=t/rampSeconds;
+            speed=speedMetersPerSecond*u; braking=false;
+            return rampMeters*u*u;
+        }
+        if(t<duration-rampSeconds) {
+            speed=speedMetersPerSecond; braking=false;
+            return rampMeters+(t-rampSeconds)*speed;
+        }
+        const float u=std::clamp((duration-t)/rampSeconds,0.f,1.f);
+        speed=speedMetersPerSecond*u; braking=true;
+        return distance-rampMeters*u*u;
+    };
+    if(time<washSeconds) {
+        wash=time;
+        gate=78.f*(1-eased(time/2.2f)); // close after the arriving car clears the arm
+    } else if(time<queueStart) {
+        traveled=leg(time-washSeconds,queueMeters);
+    } else if(time<queueEnd) {
+        traveled=queueMeters;
+        gate=78.f*eased((time-queueStart)/2.2f);
     } else {
-        traveled = queueMeters + rampMeters + (time-leaveAt-rampSeconds)*speedMetersPerSecond;
+        traveled=queueMeters+leg(time-queueEnd,length()-queueMeters);
+        gate=78.f;
     }
-    const double totalMeters = std::floor(seconds/cycle)*meters_.back() + traveled;
-
-    traveled = std::clamp(traveled, 0.f, std::nextafter(meters_.back(),0.f));
-    const auto it = std::upper_bound(meters_.begin(), meters_.end(), traveled);
-    const int j = int(it - meters_.begin()) - 1;
-    const float fraction = (traveled-meters_[j]) / (meters_[j+1]-meters_[j]);
-    const int i = j / samples;
-    const float u = (j % samples + fraction)/samples;
-    return {point(curves_[i], u), tangent(curves_[i], u), totalMeters,
-            time >= stopAt && time < leaveAt, speed, braking};
+    const double totalMeters=std::floor(seconds/cycle)*length()+traveled;
+    traveled=std::clamp(traveled,0.f,std::nextafter(length(),0.f));
+    const auto it=std::upper_bound(meters_.begin(),meters_.end(),traveled);
+    const int j=int(it-meters_.begin())-1, i=j/samples;
+    const float fraction=(traveled-meters_[j])/(meters_[j+1]-meters_[j]);
+    const float u=(j%samples+fraction)/samples;
+    return {point(curves_[i],u),tangent(curves_[i],u),totalMeters,
+            speed==0,speed,braking,wash,gate};
 }
 }

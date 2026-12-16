@@ -37,33 +37,37 @@ void route() {
         assert(glm::length(a[3]-b[0])<.001f);
         assert(glm::length(tangent(a,1)-tangent(b,0))<.001f);
     }
-    assert(glm::length(point(c[0],.5f)-glm::vec2(-27.5f,31.4375f))<.002f);
+    assert(glm::length(point(c[0],.5f)-glm::vec2(-17.28125f,-6.00625f))<.003f);
     const auto start=r.pose(0), loop=r.pose(r.cycleSeconds());
     assert(glm::length(start.position-loop.position)<.001f);
     assert(glm::length(start.forward-loop.forward)<.001f);
     assert(near(float(loop.traveledMeters),r.length()));
     assert(glm::length(r.pose(-1).position-start.position)<.001f);
-    int stops=0, freeSamples=0;
+    int washSamples=0, queueSamples=0, freeSamples=0;
     float minSpeed=100, maxSpeed=0;
-    for (double t=0; t<r.cycleSeconds(); t+=.01) {
+    for(double t=0;t<r.cycleSeconds();t+=.01) {
         const auto a=r.pose(t), b=r.pose(t+.01);
         assert(glm::length(a.forward)>1.f);
-        assert(a.position.x>-31 && a.position.x<-6 && a.position.y>27 && a.position.y<42);
+        assert(a.position.x>-23 && a.position.x<-8 && a.position.y>-13 && a.position.y<38);
         assert(b.traveledMeters+1e-4>=a.traveledMeters);
-        if (a.stopped && b.stopped) {
-            assert(glm::length(a.position-b.position)<.001f);
+        if(a.washSeconds>=0) {
+            assert(a.speed==0 && glm::length(a.position-glm::vec2(-17,-3))<.001f);
+            ++washSamples;
+        } else if(a.stopped && b.stopped) {
+            assert(glm::length(a.position-glm::vec2(-17,5))<.002f);
             assert(a.braking && a.speed==0);
-            ++stops;
+            ++queueSamples;
         }
-        if (a.speed>4.999f && b.speed>4.999f) {
+        // The entire vehicle must pass the gate with the barrier fully raised.
+        if(a.washSeconds<0 && std::abs(a.position.x+17)<1 && std::abs(a.position.y-1.65f)<2)
+            assert(a.gateAngle>=77);
+        if(a.speed>2.999f && b.speed>2.999f) {
             const float speed=glm::length(a.position-b.position)/.01f;
-            minSpeed=std::min(speed,minSpeed);
-            maxSpeed=std::max(speed,maxSpeed);
-            ++freeSamples;
+            minSpeed=std::min(speed,minSpeed); maxSpeed=std::max(speed,maxSpeed); ++freeSamples;
         }
     }
-    assert(stops>=295 && stops<=305 && freeSamples>500);
-    assert(minSpeed>4.8f && maxSpeed<5.2f);
+    assert(washSamples>=1199 && washSamples<=1201 && queueSamples>=298 && queueSamples<=302);
+    assert(freeSamples>1000 && minSpeed>2.85f && maxSpeed<3.15f);
     std::cout<<"route "<<r.length()<<" m; free speed "<<minSpeed<<".."<<maxSpeed<<" m/s\n";
 }
 
@@ -93,7 +97,7 @@ void water() {
         assert(s.drops().size()==144);
         for(const auto& d:s.drops()) {
             assert(d.age>=0 && d.age<d.life && d.p.y>.08f);
-            assert(d.life>=.43f && d.life<=.52f && std::isfinite(d.p.x));
+            assert(d.life>=.51f && d.life<=.69f && std::isfinite(d.p.x));
         }
     }
     s.reset();
@@ -105,22 +109,22 @@ void water() {
 
 void washPose() {
     float minShoulder=100, maxShoulder=-100, minElbow=100, maxElbow=-100;
-    for (double t=0;t<=18;t+=.01) {
-        const auto p=WashPose::at(t, .5f);
-        minShoulder=std::min(minShoulder,p.shoulder);
-        maxShoulder=std::max(maxShoulder,p.shoulder);
-        minElbow=std::min(minElbow,p.elbow);
-        maxElbow=std::max(maxElbow,p.elbow);
+    for(double t=0;t<12;t+=.01) {
+        const auto p=WashPose::at(t,.5f);
+        minShoulder=std::min(minShoulder,p.shoulder); maxShoulder=std::max(maxShoulder,p.shoulder);
+        minElbow=std::min(minElbow,p.elbow); maxElbow=std::max(maxElbow,p.elbow);
         const float elbowY=2.79f+1.82f*std::sin(glm::radians(p.shoulder));
         const float tipY=elbowY+1.38f*std::sin(glm::radians(p.shoulder+p.elbow));
         assert(elbowY+.21f<4.065f && tipY+.21f<4.065f);
-        assert(tipY-1.f>0.f);
+        assert(tipY-1.f>1.3f);
+        if(t>=1.5 && t<=7) assert(near(tipY,2.35f,.01f));
+        assert(p.spraying==(float(t)<8.5f) && p.drying==(float(t)>=8.5f && float(t)<12.f));
     }
-    assert(maxShoulder-minShoulder>37.9f && maxElbow-minElbow>35.9f);
-    const auto p=WashPose::at(0,0);
-    assert(near(p.fans[0],0) && near(p.fans[1],23) &&
-           near(p.fans[2],0) && near(p.fans[3],-23));
-    assert(near(WashPose::at(36,0).shoulder,p.shoulder));
+    assert(maxShoulder-minShoulder>30.f && maxElbow-minElbow>30.f);
+    const auto idle=WashPose::at(-1,0);
+    assert(!idle.spraying && !idle.drying);
+    const auto drying=WashPose::at(9.5,0);
+    assert(!drying.spraying && drying.drying && near(drying.fans[0],23.f));
 }
 
 int main() {
