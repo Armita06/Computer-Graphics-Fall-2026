@@ -51,15 +51,7 @@ void arm(double seconds) {
 
 void WashStation::build(citylab::Context& ctx) {
     std::ifstream input(ctx.assetPath("assets/wash-shutter.txt"));
-    auto candidate = shutter_;
-    bool valid = true;
-    for (auto& key : candidate)
-        valid = valid && bool(input >> key.x >> key.y) &&
-                std::isfinite(key.x) && key.y >= 0 && key.y <= 1;
-    for (std::size_t i = 1; i < candidate.size(); ++i)
-        valid = valid && candidate[i].x - candidate[i-1].x >= 1.f;
-    if (valid && candidate.front().x == 0 && candidate.front().y == candidate.back().y)
-        shutter_ = candidate;
+    shutter_.load(input); // Invalid or absent file retains safe default keyframes.
     paving(x,.028f,z,6.6f,8.f,{.47f,.51f,.51f});
     for (float side : {-1.f,1.f}) {
         for (float row : {-3.4f,3.4f}) {
@@ -113,20 +105,11 @@ void WashStation::update(float dt) {
     }
 }
 
-float WashStation::shutterPosition(double seconds) const {
-    const float cycle = float(std::fmod(seconds, shutter_.back().x));
-    const auto next = std::upper_bound(shutter_.begin(), shutter_.end(), cycle,
-        [](float t, glm::vec2 key) { return t < key.x; });
-    if (next == shutter_.end()) return shutter_.back().y;
-    const auto a = *(next-1), b = *next;
-    return glm::mix(a.y,b.y,eased((cycle-a.x)/(b.x-a.x)));
-}
-
 void WashStation::draw(double seconds) const {
     glPushMatrix();
     glTranslatef(x,0,z);
 
-    const float lift = shutterPosition(seconds);
+    const float lift = shutter_.position(seconds);
     block(0,2.38f + .92f*lift,3.37f,4.46f,.75f,.12f,cream);
     for (int i=0;i<4;++i) {
         glPushMatrix();
