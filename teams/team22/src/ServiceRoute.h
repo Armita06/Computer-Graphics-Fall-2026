@@ -1,19 +1,16 @@
 #pragma once
-#include <array>
-#include <glm/glm.hpp>
+#include "RoutePath.h"
 
 namespace team22 {
 class ServiceRoute {
 public:
-    ServiceRoute();
-    void drawVehicle(double seconds) const;
+    void update(double seconds) { pose_ = path_.pose(seconds); }
+    void reset() { update(0); }
+    void drawVehicle() const;
     void drawGuide() const;
     void drawQueueMarking() const;
 private:
-    static constexpr int pieces = 6;
-    static constexpr int samples = 48;
-    using Cubic = std::array<glm::vec2, 4>;
-    std::array<Cubic, pieces> curves_{};
-    std::array<float, pieces * samples + 1> meters_{};
+    RoutePath path_;
+    RoutePose pose_ = path_.pose(0);
 };
 }

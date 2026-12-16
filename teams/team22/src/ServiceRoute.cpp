@@ -6,73 +6,12 @@
 namespace team22 {
 namespace {
 using namespace drawing;
-constexpr float speedMetersPerSecond = 5.f;
-constexpr float wheelRadius = .27f;
-
-glm::vec2 point(const std::array<glm::vec2, 4>& c, float u) {
-    const auto a = glm::mix(c[0], c[1], u);
-    const auto b = glm::mix(c[1], c[2], u);
-    const auto d = glm::mix(c[2], c[3], u);
-    return glm::mix(glm::mix(a, b, u), glm::mix(b, d, u), u);
 }
 
-glm::vec2 tangent(const std::array<glm::vec2, 4>& c, float u) {
-    const float v = 1 - u;
-    return 3.f * (v*v*(c[1]-c[0]) + 2*u*v*(c[2]-c[1]) + u*u*(c[3]-c[2]));
-}
-}
-
-ServiceRoute::ServiceRoute() {
-    // Loop inside the open arrival apron, clear of the street opening.
-    constexpr std::array<glm::vec2, pieces> knots{{
-        {-29,34}, {-24,29.5f}, {-13,29.5f}, {-8,34}, {-13,39}, {-24,39}
-    }};
-    for (int i = 0; i < pieces; ++i) {
-        const auto a = knots[(i + pieces - 1) % pieces], b = knots[i];
-        const auto c = knots[(i + 1) % pieces], d = knots[(i + 2) % pieces];
-        curves_[i] = {b, b + (c-a)/6.f, c - (d-b)/6.f, c};
-        auto previous = b;
-        for (int j = 1; j <= samples; ++j) {
-            const auto next = point(curves_[i], float(j)/samples);
-            const int index = i*samples + j;
-            meters_[index] = meters_[index-1] + glm::length(next-previous);
-            previous = next;
-        }
-    }
-}
-
-void ServiceRoute::drawVehicle(double seconds) const {
-    constexpr float rampSeconds = 1.6f, waitSeconds = 3.f;
-    constexpr float rampMeters = speedMetersPerSecond * rampSeconds / 2;
-    const float queueMeters = meters_[2*samples];
-    const float slowAt = (queueMeters-rampMeters) / speedMetersPerSecond;
-    const float stopAt = slowAt + rampSeconds;
-    const float leaveAt = stopAt + waitSeconds;
-    const float cycle = meters_.back()/speedMetersPerSecond + rampSeconds + waitSeconds;
-    const float time = float(std::fmod(seconds, cycle));
-    float traveled;
-    if (time < slowAt) {
-        traveled = time * speedMetersPerSecond;
-    } else if (time < stopAt) {
-        const float u = (time-slowAt)/rampSeconds;
-        traveled = queueMeters - rampMeters*(1-u)*(1-u);
-    } else if (time < leaveAt) {
-        traveled = queueMeters;
-    } else if (time < leaveAt + rampSeconds) {
-        const float u = (time-leaveAt)/rampSeconds;
-        traveled = queueMeters + rampMeters*u*u;
-    } else {
-        traveled = queueMeters + rampMeters + (time-leaveAt-rampSeconds)*speedMetersPerSecond;
-    }
-    const double totalMeters = std::floor(seconds/cycle)*meters_.back() + traveled;
-    const float wheelDegrees = glm::degrees(float(std::fmod(totalMeters/wheelRadius, 6.283185307179586)));
-    traveled = std::min(traveled, std::nextafter(meters_.back(),0.f));
-    const auto it = std::upper_bound(meters_.begin(), meters_.end(), traveled);
-    const int j = int(it - meters_.begin()) - 1;
-    const float fraction = (traveled-meters_[j]) / (meters_[j+1]-meters_[j]);
-    const int i = j / samples;
-    const float u = (j % samples + fraction)/samples;
-    const auto p = point(curves_[i], u), forward = tangent(curves_[i], u);
+void ServiceRoute::drawVehicle() const {
+    const auto p = pose_.position, forward = pose_.forward;
+    const float wheelDegrees = glm::degrees(float(std::fmod(pose_.traveledMeters/RoutePath::wheelRadius, 6.283185307179586)));
+    constexpr float wheelRadius = RoutePath::wheelRadius;
     glPushMatrix();
     glTranslatef(p.x, .034f, p.y);
     glRotatef(glm::degrees(std::atan2(forward.x, forward.y)), 0, 1, 0);
@@ -101,7 +40,7 @@ void ServiceRoute::drawVehicle(double seconds) const {
 }
 
 void ServiceRoute::drawQueueMarking() const {
-    const auto p = curves_[2][0], forward = tangent(curves_[2],0);
+    const auto p = path_.curves()[2][0], forward = tangent(path_.curves()[2],0);
     glPushMatrix();
     glTranslatef(p.x,.052f,p.y);
     glRotatef(glm::degrees(std::atan2(forward.x,forward.y)),0,1,0);
@@ -120,15 +59,15 @@ void ServiceRoute::drawGuide() const {
     glLineWidth(2);
     color({.1f,1.f,.72f});
     glBegin(GL_LINE_LOOP);
-    for (const auto& c : curves_)
-        for (int j = 0; j < samples; ++j) {
-            const auto p = point(c, float(j)/samples);
+    for (const auto& c : path_.curves())
+        for (int j = 0; j < RoutePath::samples; ++j) {
+            const auto p = point(c, float(j)/RoutePath::samples);
             glVertex3f(p.x,.17f,p.y);
         }
     glEnd();
     color({1,.72f,.28f});
     glPointSize(6);
-    for (const auto& c : curves_) {
+    for (const auto& c : path_.curves()) {
         glBegin(GL_LINE_STRIP);
         for (auto p : c) glVertex3f(p.x,.24f,p.y);
         glEnd();

@@ -818,6 +818,7 @@ public:
         // Animation state is advanced here; draw uses the resulting pose.
         const float dt = std::isfinite(frame.dt) ? std::max(0.f, frame.dt) : 0.f;
         seconds_ += dt;
+        route_.update(seconds_);
         wash_.update(dt);
         deliveryAngle_ = 77.f * repeatingEase(seconds_, 12.f, 0.f, 2.5f, 6.f);
         refuelReach_ = repeatingEase(seconds_, 11.f, .7f, 1.7f, 7.5f);
@@ -838,6 +839,7 @@ public:
         showRoute_ = toggleBarrier_ = toggleRoute_ = false;
         deliveryAngle_ = refuelReach_ = 0;
         wash_.reset();
+        route_.reset();
     }
 
     void onKey(int key) override {
@@ -847,7 +849,7 @@ public:
 
     void draw(const citylab::Context&) const override {
         glCallList(scenery_);
-        route_.drawVehicle(seconds_);
+        route_.drawVehicle();
         if (showRoute_) route_.drawGuide();
         wash_.draw(seconds_);
         barrier(washGate, barrierMotion_.angle());
