@@ -474,8 +474,9 @@ struct RightPhase2State {
     float doorTargetAngle{0.0f};
     float doorElapsed{kEaseDurationSec};
 
+    // 2. Time-driven eased hanging lantern swing (-24..+24 deg around hook pivot)
     float elapsedTime{0.0f};
-    float awningAngle{18.0f};
+    float lanternSwingAngle{0.0f};
 
     float mastYawDeg{0.0f};
     float armPitchDeg{0.0f};
@@ -509,23 +510,26 @@ struct RightPhase2State {
     }
 
     void initPath() {
+        // Clear service corridor along x in [4.4, 5.4] (east of road x=3.5, west of tables x>=6.4)
         CubicBezierSeg s0{
-            {11.0f, 0.12f,  36.0f},
-            {11.0f, 0.12f,  24.0f},
-            { 8.5f, 0.12f,  14.0f},
-            { 9.5f, 0.12f,   4.0f},
+            {4.6f, 0.12f,  42.0f},
+            {5.4f, 0.12f,  32.0f},
+            {4.4f, 0.12f,  22.0f},
+            {4.9f, 0.12f,  12.0f},
         };
+        // C1 joint 1: Q1 = 2*P3 - P2 = (5.4, 0.12, 2.0)
         CubicBezierSeg s1{
             s0.p3,
             2.0f * s0.p3 - s0.p2,
-            {12.0f, 0.12f, -14.0f},
-            {10.0f, 0.12f, -24.0f},
+            {4.4f, 0.12f,  -6.0f},
+            {4.9f, 0.12f, -16.0f},
         };
+        // C1 joint 2: R1 = 2*Q3 - Q2 = (5.4, 0.12, -26.0)
         CubicBezierSeg s2{
             s1.p3,
             2.0f * s1.p3 - s1.p2,
-            {11.5f, 0.12f, -40.0f},
-            {12.5f, 0.12f, -44.0f},
+            {4.4f, 0.12f, -34.0f},
+            {5.2f, 0.12f, -42.0f},
         };
         path = {s0, s1, s2};
     }
@@ -537,7 +541,7 @@ struct RightPhase2State {
         doorTargetAngle = 0.0f;
         doorElapsed = kEaseDurationSec;
         elapsedTime = 0.0f;
-        awningAngle = 18.0f;
+        lanternSwingAngle = 0.0f;
         mastYawDeg = 0.0f;
         armPitchDeg = 0.0f;
         pathU = 0.0f;
@@ -568,9 +572,10 @@ struct RightPhase2State {
                              (doorTargetAngle - doorStartAngle) * easeInOutCubicSmooth(u);
         }
 
+        // Time-driven eased lantern swing (-24 deg .. +24 deg)
         const float phase = std::fmod(elapsedTime, kAwningPeriodSec) / kAwningPeriodSec;
         const float tri = (phase < 0.5f) ? (phase * 2.0f) : ((1.0f - phase) * 2.0f);
-        awningAngle = kAwningMaxDeg * easeInOutCubicSmooth(tri);
+        lanternSwingAngle = -24.0f + 48.0f * easeInOutCubicSmooth(tri);
 
         mastYawDeg = kMastSwingAmpDeg * std::sin(kMastSwingSpeedRad * elapsedTime);
         armPitchDeg = kArmTiltAmpDeg * std::sin(kArmTiltSpeedRad * elapsedTime);
@@ -700,25 +705,23 @@ void drawRightCafeBuilding(float centerZ, float yawDeg, int cafeStyle, Color3 wa
     glPopMatrix();  // End Level 1
 }
 
-void drawRightAnimatedAwnings(float awningAngleDeg) {
-    struct AwningSpec {
-        float centerZ;
-        Color3 accentCol;
-    };
-    const AwningSpec specs[3] = {
-        { 30.0f, kCrimson},
-        {  0.0f, kDarkGreen},
-        {-30.0f, kCrimson},
-    };
-    for (const auto& s : specs) {
-        glPushMatrix();
-        glTranslatef(29.5f, 0.0f, s.centerZ);
-        glTranslatef(-7.10f, 2.82f, 0.0f);            // T(p)
-        glRotatef(awningAngleDeg, 0.0f, 0.0f, 1.0f);  // R
-        glTranslatef( 7.10f, -2.82f, 0.0f);           // T(-p)
-        drawBox(-7.95f, 2.82f, 0.0f, 1.75f, 0.08f, 18.4f, s.accentCol);
-        glPopMatrix();
-    }
+void drawRightSwingingLantern(float swingAngleDeg) {
+    // Static post + crossarm at (18.5, 0.02, 10.5)
+    glPushMatrix();
+    glTranslatef(18.5f, 0.02f, 10.5f);
+    drawBox(0.0f, 0.15f, 0.0f, 0.70f, 0.30f, 0.70f, kMetalDark);
+    drawCylinder(0.0f, 0.30f, 0.0f, 0.10f, 2.90f, 8, kTimber);
+    drawBox(-0.55f, 3.10f, 0.0f, 1.25f, 0.10f, 0.10f, kMetalDark);
+
+    // Pivot at hook p = (-1.05, 3.05, 0.0) using T(p) * R * T(-p)
+    glTranslatef(-1.05f, 3.05f, 0.0f);
+    glRotatef(swingAngleDeg, 0.0f, 0.0f, 1.0f);
+    glTranslatef( 1.05f, -3.05f, 0.0f);
+
+    drawCylinder(-1.05f, 2.75f, 0.0f, 0.02f, 0.30f, 6, kMetalDark);
+    drawBox(-1.05f, 2.52f, 0.0f, 0.34f, 0.44f, 0.34f, kCrimson);
+    drawBox(-1.05f, 2.52f, 0.0f, 0.24f, 0.30f, 0.38f, {0.98f, 0.84f, 0.42f});
+    glPopMatrix();
 }
 
 void drawRightCafeSignCrane(const RightPhase2State& st) {
@@ -870,7 +873,7 @@ public:
         drawAnimatedDoor(22.5f, 0.03f, -30.0f, 2.35f, 2.85f, kCrimson,   rightAnim_.rightDoorAngle);
 
         // Right side Phase 2 dynamic geometry
-        drawRightAnimatedAwnings(rightAnim_.awningAngle);
+        drawRightSwingingLantern(rightAnim_.lanternSwingAngle);
         drawRightCafeSignCrane(rightAnim_);
         drawRightBezierPathAndCart(rightAnim_);
         drawRightCampfireSparks(rightAnim_);
@@ -1167,7 +1170,7 @@ private:
             }
         }
 
-        const float minRightX = 6.2f;
+        const float minRightX = 7.5f;
         const float maxRightX = std::max(minRightX, std::min(18.5f, halfW_ - 1.5f));
         const float spanZ = std::max(0.0f, halfD_ - 4.0f);
 
