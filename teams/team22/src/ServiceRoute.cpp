@@ -99,8 +99,8 @@ void ServiceRoute::drawGuide() const {
     color({.1f,1.f,.72f});
     glBegin(GL_LINE_LOOP);
     for (const auto& c : path_.curves())
-        for (int j = 0; j < 48; ++j) {
-            const auto p = point(c, float(j)/48);
+        for (int j = 0; j < 24; ++j) {
+            const auto p = point(c, float(j)/24);
             glVertex3f(p.x,.17f,p.y);
         }
     glEnd();
