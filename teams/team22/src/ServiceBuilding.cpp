@@ -119,13 +119,14 @@ void visitor(Context& ctx, float x, float floor, float z, float yaw, Gesture ges
         ctx.addCollider({x - .22f, floor, z - .25f}, {x + .22f, floor + 1.57f, z + .25f});
 }
 
-void stockedProduct(float x, float y, float z, float height, Color brand, int style) {
+void stockedProduct(float x, float y, float z, float height, Color brand, int style, float aisleSide) {
     if (style == 1) {
         block(x, y + height / 2, z, .27f, height, .26f, brand);
         const float labelY = y + height * .60f;
         drawing::color(porcelain);
         glBegin(GL_QUADS);
-        for (float side : {-1.f, 1.f}) {
+        {
+            const float side = aisleSide;
             const float labelX = x + side * .137f;
             glNormal3f(side, 0, 0);
             glVertex3f(labelX, labelY - .023f, z + side * .0975f);
@@ -146,7 +147,8 @@ void stockedProduct(float x, float y, float z, float height, Color brand, int st
     const float labelX = radius * .53f;
     drawing::color(porcelain);
     glBegin(GL_QUADS);
-    for (float side : {-1.f,1.f}) {
+    {
+        const float side = aisleSide;
         glNormal3f(side,0,0);
         glVertex3f(side*labelX,labelY,side*labelX);
         glVertex3f(side*labelX,labelY,-side*labelX);
@@ -180,7 +182,7 @@ void shopShelf(Context& ctx, float x, float z) {
                 const float pz = z + (product - 2.5f) * .66f;
                 const float height = .20f + (product % 3) * .045f;
                 stockedProduct(x + side * .45f, y + .035f, pz, height,
-                               packs[(product + level) % 4], level);
+                               packs[(product + level) % 4], level, side);
             }
         }
     }
@@ -282,7 +284,7 @@ void drinkCooler(Context& ctx) {
         for (int drink = 0; drink < 10; ++drink) {
             constexpr Color drinks[] = {{.82f,.47f,.20f}, {.30f,.65f,.59f}, {.80f,.76f,.47f}};
             stockedProduct(-9.55f, y + .025f, coolerZ + (drink - 4.5f) * .46f,
-                           .17f + (drink % 3) * .03f, drinks[level % 3], level % 3);
+                           .17f + (drink % 3) * .03f, drinks[level % 3], level % 3, 1.f);
         }
     }
     for (float offset : {-.96f, .67f, 2.29f})
@@ -322,7 +324,7 @@ void retailGroundFloor(Context& ctx) {
             {.80f, .48f, .22f}, {.81f, .61f, .47f}, {.25f, .16f, .095f});
     block(1.07f, 1.222f, -38.13f, .168f, .058f, .206f, frame);
     drawing::luminousPanel(1.07f, 1.254f, -38.13f, .084f, .009f, .071f, {.52f, .77f, .70f});
-    stockedProduct(.70f, 1.198f, -38.32f, .214f, {.26f, .64f, .58f}, 2);
+    stockedProduct(.70f, 1.198f, -38.32f, .214f, {.26f, .64f, .58f}, 2, 1.f);
     block(.43f, 1.23f, -38.34f, .243f, .063f, .162f, {.85f, .64f, .28f});
     block(.43f, 1.264f, -38.345f, .103f, .008f, .148f, porcelain);
     const Color basket{.14f, .39f, .34f};
