@@ -3,6 +3,7 @@
 #include "RoutePath.h"
 #include "ShutterTrack.h"
 #include "WaterSpray.h"
+#include "WashPose.h"
 #include <cassert>
 #include <iostream>
 #include <limits>
@@ -102,7 +103,27 @@ void water() {
     assert(glm::length(first[0].p-s.drops()[0].p)==0);
 }
 
+void washPose() {
+    float minShoulder=100, maxShoulder=-100, minElbow=100, maxElbow=-100;
+    for (double t=0;t<=18;t+=.01) {
+        const auto p=WashPose::at(t, .5f);
+        minShoulder=std::min(minShoulder,p.shoulder);
+        maxShoulder=std::max(maxShoulder,p.shoulder);
+        minElbow=std::min(minElbow,p.elbow);
+        maxElbow=std::max(maxElbow,p.elbow);
+        const float elbowY=2.79f+1.82f*std::sin(glm::radians(p.shoulder));
+        const float tipY=elbowY+1.38f*std::sin(glm::radians(p.shoulder+p.elbow));
+        assert(elbowY+.21f<4.065f && tipY+.21f<4.065f);
+        assert(tipY-1.f>0.f);
+    }
+    assert(maxShoulder-minShoulder>37.9f && maxElbow-minElbow>35.9f);
+    const auto p=WashPose::at(0,0);
+    assert(near(p.fans[0],0) && near(p.fans[1],23) &&
+           near(p.fans[2],0) && near(p.fans[3],-23));
+    assert(near(WashPose::at(36,0).shoulder,p.shoulder));
+}
+
 int main() {
-    easingAndBarrier(); route(); shutter(); water();
+    easingAndBarrier(); route(); shutter(); water(); washPose();
     std::cout<<"phase 2 CPU regression checks: PASS\n";
 }
