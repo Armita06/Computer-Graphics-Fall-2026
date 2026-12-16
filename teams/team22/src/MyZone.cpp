@@ -492,8 +492,13 @@ void barrier(ServiceGate gate, float angle) {
     for (int i = 1; i <= 5; ++i)
         block(gate.width*i/6, 0, 0, .47f, .129f, .159f, amber);
     glPopMatrix();
+    // Green only when the arm has nearly cleared the lane.
+    const Color signal = angle >= 72.f ? Color{.24f,.95f,.45f}
+                        : angle >= 5.f ? Color{1.f,.60f,.10f}
+                        : Color{.91f,.17f,.12f};
+    drawing::luminousPanel(gate.x, .93f, gate.z + .197f, .20f, .085f, .018f, signal);
 }
-
+ 
 constexpr float signX = -11.9f;
 constexpr float signZ = 44.8f;
 constexpr float signBase = .44f;
