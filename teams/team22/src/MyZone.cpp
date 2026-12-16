@@ -840,7 +840,7 @@ public:
         seconds_ += dt;
         route_.update(seconds_);
         chargePhase_ = float(std::fmod(seconds_, 1.8) / 1.8);
-        wash_.update(dt);
+        wash_.update(dt, seconds_);
         deliveryAngle_ = 77.f * repeatingEase(seconds_, 12.f, 0.f, 2.5f, 6.f);
         refuelReach_ = repeatingEase(seconds_, 11.f, .7f, 1.7f, 7.5f);
         if (toggleRoute_) {
@@ -873,7 +873,7 @@ public:
         route_.drawVehicle();
         drawChargingFlow(chargePhase_);
         if (showRoute_) route_.drawGuide();
-        wash_.draw(seconds_);
+        wash_.draw();
         barrier(washGate, barrierMotion_.angle());
         barrier(deliveryGate, deliveryAngle_);
         drawRefueling(-6.f, fuelDepth + 3.6f, refuelReach_);

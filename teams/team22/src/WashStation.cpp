@@ -10,7 +10,6 @@ namespace team22 {
 namespace {
 using namespace drawing;
 constexpr float x = -17, z = -3;
-constexpr float pi = 3.14159265358979323846f;
 constexpr Color steel{.20f,.28f,.29f}, aqua{.08f,.52f,.49f}, cream{.93f,.90f,.77f};
 
 void joint(float x, float y, float z) {
@@ -21,21 +20,19 @@ void joint(float x, float y, float z) {
     glPopMatrix();
 }
 
-void arm(double seconds) {
-    const float s = std::sin(float(std::fmod(seconds, 9.0)) * 2*pi/9);
-    const float e = std::sin(float(std::fmod(seconds, 9.0)) * 2*pi/9 + .55f);
+void arm(const WashPose& pose) {
     glPushMatrix(); // Wash root -> shoulder -> elbow -> brush spindle.
     glTranslatef(-2.51f,2.79f,-1.0f);
     joint(0,0,0);
-    glRotatef(16.f + 19.f*s,0,0,1);
+    glRotatef(pose.shoulder,0,0,1);
     block(.91f,0,0,1.82f,.24f,.28f,aqua);
     glTranslatef(1.82f,0,0);
     joint(0,0,0);
-    glRotatef(-32.f - 18.f*e,0,0,1);
+    glRotatef(pose.elbow,0,0,1);
     block(.69f,0,0,1.38f,.19f,.24f,aqua);
     glTranslatef(1.38f,0,0);
     joint(0,0,0);
-    glRotatef(float(std::fmod(seconds*180,360.0)),0,1,0);
+    glRotatef(pose.brush,0,1,0);
     block(0,-.52f,0,.19f,.95f,.19f,steel);
     for (int i = 0; i < 6; ++i) {
         glPushMatrix();
@@ -69,23 +66,29 @@ void WashStation::build(citylab::Context& ctx) {
     paving(x,.032f,z,1.3f,7.53f,{.26f,.39f,.39f});
 }
 
-void WashStation::reset() { spray_.reset(); }
-void WashStation::update(float dt) { spray_.update(dt); }
+void WashStation::reset() {
+    spray_.reset();
+    pose_ = WashPose::at(0, shutter_.position(0));
+}
+void WashStation::update(float dt, double seconds) {
+    spray_.update(dt);
+    pose_ = WashPose::at(seconds, shutter_.position(seconds));
+}
 
-void WashStation::draw(double seconds) const {
+void WashStation::draw() const {
     glPushMatrix();
     glTranslatef(x,0,z);
 
-    const float lift = shutter_.position(seconds);
+    const float lift = pose_.lift;
     block(0,2.38f + .92f*lift,3.37f,4.46f,.75f,.12f,cream);
     for (int i=0;i<4;++i) {
         glPushMatrix();
         glTranslatef((i-1.5f)*1.1f,3.18f,-3.18f);
-        glRotatef(23.f*std::sin(float(std::fmod(seconds,4.0))*pi/2 + i*pi/2),1,0,0);
+        glRotatef(pose_.fans[i],1,0,0);
         block(0,0,0,1.02f,.14f,.54f,aqua);
         glPopMatrix();
     }
-    arm(seconds);
+    arm(pose_);
     glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT);
     glDisable(GL_LIGHTING);
     glDisable(GL_CULL_FACE);
