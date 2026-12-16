@@ -61,8 +61,8 @@ void officeSolid(citylab::Context& ctx, float x, float y, float z,
     ctx.addCollider(center - half, center + half);
 }
 
-void attendant(citylab::Context& ctx, float x, float y, float z, float yaw, Color skin,
-               bool refueling = false) {
+void attendant(float x, float y, float z, float yaw, Color skin,
+               bool refueling, float reach) {
     constexpr Color uniform{.18f, .31f, .29f};
     constexpr Color vest{.96f, .57f, .16f};
     glPushMatrix();
@@ -73,11 +73,11 @@ void attendant(citylab::Context& ctx, float x, float y, float z, float yaw, Colo
         block(side * .10f, .065f, .035f, .165f, .13f, .27f, steel);
         if (refueling && side < 0) {
             const glm::vec3 shoulder{-.237f, 1.188f, .037f};
-            const glm::vec3 elbow{-.278f, .900f, .236f};
-            const glm::vec3 wrist{-.245f, .856f, .609f};
+            const glm::vec3 elbow{-.278f, .900f + .07f * (1-reach), .236f - .05f * (1-reach)};
+            const glm::vec3 wrist{-.245f, .856f, .609f - .18f * (1-reach)};
             tube(shoulder, elbow, .063f, uniform);
             tube(elbow, wrist, .053f, uniform);
-            ellipsoid({-.245f, .856f, .656f}, {.047f, .046f, .067f}, skin, 8, 3);
+            ellipsoid({-.245f, .856f, .656f - .18f * (1-reach)}, {.047f, .046f, .067f}, skin, 8, 3);
             continue;
         }
         glPushMatrix();
@@ -96,12 +96,12 @@ void attendant(citylab::Context& ctx, float x, float y, float z, float yaw, Colo
     if (refueling) {
         glTranslatef(0, 1.42f, 0);
         glRotatef(-11.f, 0, 1, 0);
-        glRotatef(12.f, 1, 0, 0);
+        glRotatef(5.f + 7.f*reach, 1, 0, 0);
         glTranslatef(0, -1.42f, 0);
     }
     attendantHead(skin);
     glPopMatrix();
-    ctx.addCollider({x - .30f, y, z - .25f}, {x + .30f, y + 1.66f, z + .25f});
+
 }
 
 void office(citylab::Context& ctx) {
@@ -194,22 +194,33 @@ void office(citylab::Context& ctx) {
 void buildStaffFacilities(citylab::Context& ctx, float pumpX, float pumpZ) {
     office(ctx);
     buildFuelCar(ctx, pumpX - 3.30f, pumpZ);
-    attendant(ctx, pumpX - 1.50f, .024f, pumpZ + 1.34f, -90, {.79f, .57f, .41f}, true);
+    ctx.addCollider({pumpX - 1.80f, .024f, pumpZ + 1.09f},
+                    {pumpX - 1.20f, 1.684f, pumpZ + 1.59f});
 
     const float inletZ = pumpZ + 1.095f;
     const float inletX = pumpX - 2.34f;
     block(inletX, .810f, inletZ, .042f, .123f, .173f, steel);
     block(inletX + .04f, .816f, inletZ + .104f, .092f, .115f, .032f, {.58f, .24f, .18f});
+}
+
+void drawRefueling(float pumpX, float pumpZ, float reach) {
+    attendant(pumpX - 1.50f, .024f, pumpZ + 1.34f, -90, {.79f, .57f, .41f}, true, reach);
+    const float inletZ = pumpZ + 1.095f;
+    const float inletX = pumpX - 2.34f;
+    const float retreat = .18f * (1-reach);
+    glPushMatrix();
+    glTranslatef(retreat,0,0);
     block(pumpX - 2.119f, .872f, inletZ, .139f, .052f, .064f, jade);
     block(pumpX - 2.081f, .823f, inletZ, .045f, .070f, .041f, steel);
     tube({pumpX - 2.173f, .877f, inletZ}, {inletX, .811f, inletZ}, .018f, ivory);
     tube({pumpX - 2.025f, .839f, inletZ}, {pumpX - 2.071f, .870f, inletZ}, .029f, ivory);
     tube({pumpX - 2.088f, .836f, inletZ}, {pumpX - 2.176f, .834f, inletZ}, .011f, amber, 5);
+    glPopMatrix();
     const std::array<glm::vec3, 8> hose{{
         {pumpX - .555f, 1.56f, pumpZ + .13f}, {pumpX - .792f, 1.23f, pumpZ + .17f},
         {pumpX - 1.04f, .64f, pumpZ + .26f}, {pumpX - 1.33f, .33f, pumpZ + .39f},
         {pumpX - 1.65f, .28f, pumpZ + .61f}, {pumpX - 1.86f, .38f, pumpZ + .83f},
-        {pumpX - 1.92f, .59f, pumpZ + 1.03f}, {pumpX - 2.05f, .851f, inletZ}
+        {pumpX - 1.92f + retreat*.45f, .59f, pumpZ + 1.03f}, {pumpX - 2.05f + retreat, .851f, inletZ}
     }};
     for (std::size_t i = 1; i < hose.size(); ++i) tube(hose[i - 1], hose[i], .029f, steel);
 }
