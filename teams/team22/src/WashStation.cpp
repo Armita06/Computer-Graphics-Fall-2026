@@ -93,10 +93,19 @@ void WashStation::draw(double seconds) const {
     glNormal3f(0,0,1);
     for (const auto& d : spray_.drops()) {
         const float u = d.age/d.life, r = .031f-.015f*u;
+        const auto direction = glm::normalize(d.velocity);
+        const auto side = glm::normalize(glm::cross(direction, glm::vec3{0,0,1}));
+        const auto other = glm::cross(direction,side);
+        const auto tip = d.p + direction * (r*2.7f);
+        const auto tail = d.p - direction * r;
         color({.51f+.32f*u,.83f+.14f*u,1});
-        glVertex3f(d.p.x-r,d.p.y-r,d.p.z);
-        glVertex3f(d.p.x+r,d.p.y-r,d.p.z);
-        glVertex3f(d.p.x,d.p.y+2*r,d.p.z);
+        // Two crossed streaks remain readable from either side of the wash.
+        for (const auto across : {side, other}) {
+            const auto a = tail - across*r, b = tail + across*r;
+            glVertex3f(a.x,a.y,a.z);
+            glVertex3f(b.x,b.y,b.z);
+            glVertex3f(tip.x,tip.y,tip.z);
+        }
     }
     glEnd();
     glPopAttrib();
