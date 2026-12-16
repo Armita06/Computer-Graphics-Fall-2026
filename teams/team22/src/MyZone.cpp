@@ -7,6 +7,7 @@
 #include "SiteDetails.h"
 #include "ServiceRoute.h"
 #include "WashStation.h"
+#include "Motion.h"
 
 #include <algorithm>
 #include <array>
@@ -817,21 +818,16 @@ public:
         seconds_ += frame.dt;
         wash_.update(frame.dt);
         if (toggleBarrier_) {
-            targetOpen_ = !targetOpen_;
-            barrierStart_ = barrierAngle_;
-            barrierElapsed_ = 0;
+            barrierMotion_.toggle();
             toggleBarrier_ = false;
         }
-        barrierElapsed_ += frame.dt;
-        const float target = targetOpen_ ? 78.f : 0.f;
-        barrierAngle_ = glm::mix(barrierStart_, target, eased(barrierElapsed_ / 2.2f));
+        barrierMotion_.update(frame.dt);
     }
 
     void reset() override {
         seconds_ = 0;
-        barrierAngle_ = barrierStart_ = 0.f;
-        barrierElapsed_ = 0;
-        targetOpen_ = showRoute_ = toggleBarrier_ = false;
+        barrierMotion_.reset();
+        showRoute_ = toggleBarrier_ = false;
         wash_.reset();
     }
 
@@ -845,7 +841,7 @@ public:
         route_.drawVehicle(seconds_);
         if (showRoute_) route_.drawGuide();
         wash_.draw(seconds_);
-        barrier(washGate, barrierAngle_);
+        barrier(washGate, barrierMotion_.angle());
         const float period = float(std::fmod(seconds_, 12.0));
         barrier(deliveryGate, 77.f * eased(period / 2.5f) * (1-eased((period-6.f)/2.5f)));
         const float refuelPhase = float(std::fmod(seconds_, 11.0));
@@ -858,8 +854,8 @@ private:
     ServiceRoute route_;
     WashStation wash_;
     double seconds_ = 0;
-    float barrierAngle_ = 0, barrierStart_ = 0, barrierElapsed_ = 0;
-    bool targetOpen_ = false, toggleBarrier_ = false, showRoute_ = false;
+    BarrierMotion barrierMotion_;
+    bool toggleBarrier_ = false, showRoute_ = false;
 };
 }  // namespace team22
 

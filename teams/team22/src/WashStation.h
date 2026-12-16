@@ -21,5 +21,4 @@ private:
     void emit(Drop& drop);
     void step(float dt);
 };
-float eased(float u);
 }

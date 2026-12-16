@@ -1,4 +1,5 @@
 #include "WashStation.h"
+#include "Motion.h"
 #include "Drawing.h"
 #include "ServiceBuilding.h"
 #include <algorithm>
@@ -46,11 +47,6 @@ void arm(double seconds) {
     }
     glPopMatrix();
 }
-}
-
-float eased(float u) {
-    const float t = std::clamp(u,0.f,1.f);
-    return t*t*(3-2*t);
 }
 
 void WashStation::build(citylab::Context& ctx) {
