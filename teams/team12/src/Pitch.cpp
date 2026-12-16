@@ -7,9 +7,7 @@
 namespace team12 {
 namespace {
 
-constexpr float lineWidth = 0.13f;
 constexpr float markingY = 0.035f;
-constexpr float postWidth = 0.12f;
 constexpr glm::vec3 white{0.97f, 0.97f, 0.94f};
 constexpr float dugoutHalfLength = 7.4f;
 constexpr float dugoutOffset = 9.6f;
@@ -20,11 +18,11 @@ void rectangle(Mesh& mesh, float xMin, float xMax, float zMin, float zMax, float
 }
 
 void crossField(Mesh& mesh, float x, float zMin, float zMax) {
-    rectangle(mesh, x - lineWidth * 0.5f, x + lineWidth * 0.5f, zMin, zMax, markingY);
+    rectangle(mesh, x - pitchLineWidth * 0.5f, x + pitchLineWidth * 0.5f, zMin, zMax, markingY);
 }
 
 void alongField(Mesh& mesh, float z, float xMin, float xMax) {
-    rectangle(mesh, xMin, xMax, z - lineWidth * 0.5f, z + lineWidth * 0.5f, markingY);
+    rectangle(mesh, xMin, xMax, z - pitchLineWidth * 0.5f, z + pitchLineWidth * 0.5f, markingY);
 }
 
 void markTechnicalAreas(Mesh& mesh, float touchline, float scale) {
@@ -97,8 +95,8 @@ void arc(Mesh& mesh, glm::vec2 center, float radius, float start, float end, int
             const auto p = center + ovalPoint(glm::vec2{r}, angle);
             return glm::vec3{p.x, markingY, p.y};
         };
-        addQuad(mesh, vertex(radius + lineWidth * 0.5f, a), vertex(radius - lineWidth * 0.5f, a),
-                vertex(radius - lineWidth * 0.5f, b), vertex(radius + lineWidth * 0.5f, b));
+        addQuad(mesh, vertex(radius + pitchLineWidth * 0.5f, a), vertex(radius - pitchLineWidth * 0.5f, a),
+                vertex(radius - pitchLineWidth * 0.5f, b), vertex(radius + pitchLineWidth * 0.5f, b));
     }
 }
 
@@ -162,13 +160,13 @@ void drawNetLines(const std::vector<glm::vec3>& lines) {
     glEnd();
 }
 
-void drawGoal(const PitchScene& scene, bool staticBack) {
+void drawGoal(const PitchScene& scene) {
     const float z = scene.goalWidth * 0.5f;
     const float y = scene.goalHeight;
     const float rear = scene.rearDepth;
     const float upper = rear * 0.43f;
     for (const float side : {-z, z}) {
-        drawBox({0.0f,y * 0.5f,side}, {postWidth,y,postWidth}, white);
+        drawBox({0.0f,y * 0.5f,side}, {goalPostWidth,y,goalPostWidth}, white);
         drawBox({rear * 0.5f,0.045f,side}, {rear,0.09f,0.08f}, white);
         drawBox({upper * 0.5f,y,side}, {upper,0.065f,0.065f}, white);
         const ScopedMatrix strut;
@@ -176,11 +174,10 @@ void drawGoal(const PitchScene& scene, bool staticBack) {
         glRotatef(-glm::degrees(std::atan2(y, rear - upper)), 0.0f, 0.0f, 1.0f);
         drawBox({}, {std::hypot(y, rear - upper),0.065f,0.065f}, white);
     }
-    drawBox({0.0f,y,0.0f}, {postWidth,postWidth,scene.goalWidth + postWidth}, white);
+    drawBox({0.0f,y,0.0f}, {goalPostWidth,goalPostWidth,scene.goalWidth + goalPostWidth}, white);
     drawBox({rear,0.045f,0.0f}, {0.08f,0.09f,scene.goalWidth}, white);
 
     drawNetLines(scene.netLines);
-    if (staticBack) drawNetLines(scene.rearNetLines);
 }
 
 }  // namespace
@@ -191,7 +188,7 @@ PitchScene makePitch(const StadiumLayout& layout) {
     const float z = layout.pitch.size.y * 0.5f;
     const float scale = std::min(x / 35.0f, z / 18.0f);
     scene.halfLength = x;
-    scene.goalWidth = std::min(5.8f * scale, layout.goalClearance.y - postWidth);
+    scene.goalWidth = std::min(5.8f * scale, layout.goalClearance.y - goalPostWidth);
     scene.goalHeight = 2.15f * scale;
     scene.rearDepth = layout.goalClearance.x * 0.80f;
 
@@ -265,13 +262,14 @@ void drawPitch(const StadiumLayout& layout, const PitchScene& scene) {
         const ScopedMatrix goalFrame;
         glTranslatef(sign * scene.halfLength, 0.0f, 0.0f);
         glRotatef(sign < 0.0f ? 180.0f : 0.0f, 0.0f, 1.0f, 0.0f);
-        drawGoal(scene, sign < 0.0f);
+        drawGoal(scene);
     }
 }
 
-void drawResponsiveGoalNet(const PitchScene& scene, float deflection) {
+void drawResponsiveGoalNet(const PitchScene& scene, float side, float deflection) {
     const ScopedMatrix goalFrame;
-    glTranslatef(scene.halfLength, 0.0f, 0.0f);
+    glTranslatef(side * scene.halfLength, 0.0f, 0.0f);
+    glRotatef(side < 0.0f ? 180.0f : 0.0f, 0.0f, 1.0f, 0.0f);
     if (deflection == 0.0f) {
         drawNetLines(scene.rearNetLines);
         return;

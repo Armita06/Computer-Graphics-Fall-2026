@@ -9,8 +9,8 @@
 namespace team12 {
 namespace {
 
-// Four triangles and one line per compact seat.
-constexpr int compactSeatVertices = 14;
+// Four triangles per compact seat.
+constexpr int compactSeatVertices = 12;
 constexpr float maxTreadSliceAngle = 0.22f;
 
 void registerTread(citylab::Context& ctx, const StadiumLayout& layout,
@@ -95,20 +95,7 @@ void drawSeatRow(const SeatingRow& row, const SeatingBowl& bowl) {
         return glm::vec3{cosine * point.x + sine * point.z, point.y, -sine * point.x + cosine * point.z};
     };
 
-    // Keep Section and Row on the matrix stack. Apply each leaf's local Seat
-    // transform to its vertices so all compact seats in the row share two batches.
-    glColor3f(palette::steel.r, palette::steel.g, palette::steel.b);
-    glBegin(GL_LINES);
-    for (const auto& seat : row.seats) {
-        const float yaw = glm::radians(seat.yawDegrees);
-        const float sine = std::sin(yaw);
-        const float cosine = std::cos(yaw);
-        glNormal3f(sine, 0.0f, cosine);
-        emitVertex(seat.position + glm::vec3{0.0f, -seatHeight, 0.0f});
-        emitVertex(seat.position - glm::vec3{0.035f * sine, 0.006f, 0.035f * cosine});
-    }
-    glEnd();
-
+    // Batch the seat surfaces in the row frame.
     glBegin(GL_TRIANGLES);
     for (const auto& seat : row.seats) {
         if (static_cast<std::size_t>(seat.id) < bowl.detailedSeatCount) continue;

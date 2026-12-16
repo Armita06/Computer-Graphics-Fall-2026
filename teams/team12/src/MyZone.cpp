@@ -17,11 +17,13 @@
 namespace team12 {
 namespace {
 
-void enablePitchSpotlight(glm::vec3 position, float nightLight) {
+void enablePitchSpotlight(glm::vec3 position, float nightLight, float celebration, float pulse) {
     const GLfloat location[] = {position.x, position.y, position.z, 1.0f};
     const auto aim = glm::normalize(-position);
     const GLfloat direction[] = {aim.x, aim.y, aim.z};
-    const GLfloat color[] = {1.55f * nightLight, 1.55f * nightLight, 1.48f * nightLight, 1.0f};
+    const GLfloat color[] = {1.55f*nightLight + .82f*celebration,
+                             1.55f*nightLight + (.11f+.56f*pulse)*celebration,
+                             1.48f*nightLight + (.18f+.53f*pulse)*celebration, 1};
     const GLfloat ambient[] = {0.09f * nightLight, 0.09f * nightLight, 0.09f * nightLight, 1.0f};
     glLightfv(GL_LIGHT1, GL_POSITION, location);
     glLightfv(GL_LIGHT1, GL_SPOT_DIRECTION, direction);
@@ -40,7 +42,7 @@ public:
         layout_ = makeStadiumLayout(ctx.plot());
         pitch_ = makePitch(layout_);
         shell_ = makeStadiumShell(layout_, ctx);
-        roof_ = makeStadiumRoof(layout_);
+        roof_ = makeStadiumRoof(layout_, ctx);
         interior_ = makeStadiumInterior(layout_);
         bowl_ = makeSeatingBowl(layout_, ctx);
         grounds_ = makeGrounds(layout_, ctx);
@@ -59,6 +61,7 @@ public:
         roofSignLists_.compile(roof_);
         bowlList_.compile([&] { drawSeatingBowl(bowl_); });
         interiorList_.compile([&] { drawInterior(); });
+        ledList_.compile([&] { drawInteriorLeds(interior_, StadiumCelebration{}); });
         pitchList_.compile([&] { drawPitch(layout_, pitch_); });
         reset();
     }
@@ -68,8 +71,11 @@ public:
         crane_.update(frame.time);
         spidercam_.update(frame.time);
         flags_.update(frame.time);
-        const bool goal = match_.update(frame.dt, commands_.shot);
-        fountain_.update(frame.dt, goal);
+        const auto goal = match_.update(frame.dt, commands_.shot);
+        celebration_.update(frame.dt, goal);
+        const bool scored = goal.scorer != Scorer::None;
+        if (scored) updateScoreboard(roof_, celebration_, score_, announcement_);
+        fountain_.update(frame.dt, scored);
         if (commands_.curve) showCurve_ = !showCurve_;
         commands_ = {};
     }
@@ -82,6 +88,8 @@ public:
         spidercam_.reset();
         flags_.reset();
         match_.reset();
+        celebration_ = {};
+        updateScoreboard(roof_, celebration_, score_, announcement_);
         fountain_.reset();
     }
 
@@ -90,7 +98,11 @@ public:
             case 't': commands_.shutter = !commands_.shutter; break;
             case 'p': commands_.curve = !commands_.curve; break;
             case 'g': commands_.admit = true; break;
-            case 'b': commands_.shot = true; break;
+            case 'b': commands_.shot = Shot::Bayern; break;
+            case 'n': commands_.shot = Shot::Barcelona; break;
+            case 'j': commands_.shot = Shot::Post; break;
+            case 'k': commands_.shot = Shot::Crossbar; break;
+            case 'l': commands_.shot = Shot::Wide; break;
             case 'm': commands_.vehicle = true; break;
         }
     }
@@ -106,19 +118,25 @@ public:
         glTranslatef(center.x, center.y, center.z);
         glRotatef(layout_.stadiumYawDegrees, 0.0f, 1.0f, 0.0f);
         const float nightLight = 1.0f - glm::smoothstep(0.04f, 0.26f, ctx.frame().daylight);
-        facadeLists_.draw(shell_, nightLight);
+        const float strength = celebration_.strength();
+        facadeLists_.draw(shell_, nightLight, strength, celebration_.pulse());
         roofList_.draw([&] { drawStadiumRoof(roof_); });
-        roofSignLists_.draw(roof_, nightLight);
+        roofSignLists_.draw(roof_, nightLight, celebration_);
+        drawScoreboardContent(roof_, score_, announcement_, celebration_.active());
         bowlList_.draw([&] { drawSeatingBowl(bowl_); });
         interiorList_.draw([&] { drawInterior(); });
+        if (strength > 0) drawInteriorLeds(interior_, celebration_);
+        else ledList_.draw([&] { drawInteriorLeds(interior_, celebration_); });
         crane_.draw();
         spidercam_.draw(showCurve_);
         // The pitch and match demonstration share the field spotlight.
-        if (nightLight > 0.0f) {
-            enablePitchSpotlight(floodlight_, nightLight);
+        glPushAttrib(GL_LIGHTING_BIT);
+        if (nightLight > 0.0f || strength > 0.0f) {
+            enablePitchSpotlight(floodlight_, nightLight, strength, celebration_.pulse());
         }
         pitchList_.draw([&] { drawPitch(layout_, pitch_); });
         match_.draw(layout_, pitch_);
+        glPopAttrib();
     }
 
 private:
@@ -126,7 +144,7 @@ private:
         bool shutter = false;
         bool curve = false;
         bool admit = false;
-        bool shot = false;
+        Shot shot = Shot::None;
         bool vehicle = false;
     };
 
@@ -153,6 +171,9 @@ private:
     Spidercam spidercam_;
     AnimatedFlags flags_;
     MatchAnimation match_;
+    StadiumCelebration celebration_;
+    ScoreText score_;
+    ScoreText announcement_;
     ParticleFountain fountain_;
     Commands commands_;
     bool showCurve_ = false;
@@ -163,6 +184,7 @@ private:
     RoofSignLists roofSignLists_;
     DisplayList bowlList_;
     DisplayList interiorList_;
+    DisplayList ledList_;
     DisplayList pitchList_;
 };
 

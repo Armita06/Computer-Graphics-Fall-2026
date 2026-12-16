@@ -8,12 +8,23 @@ struct LandscapeObject {
     glm::vec2 position;
     float yaw;
     float scale;
+    float ground = 0.015f;
+};
+
+struct LandscapeTree {
+    glm::vec2 position;
+    float height;
+    float crownWidth;
+    float crownBase;
+    float trunkDiameter;
+    float yaw;
 };
 
 struct StadiumGrounds {
     Footprint plazaApron;
+    Footprint entranceBenchBay;
     std::vector<Footprint> gardens;
-    std::vector<LandscapeObject> trees;
+    std::vector<LandscapeTree> trees;
     std::vector<LandscapeObject> lamps;
     std::vector<LandscapeObject> benches;
     std::vector<LandscapeObject> bollards;

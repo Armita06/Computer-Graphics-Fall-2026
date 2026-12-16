@@ -122,32 +122,20 @@ void drawLaneRails() {
     }
 }
 
-void drawTurnstile(const Footprint& footprint, float angle) {
-    const ScopedMatrix entrance;
-    glTranslatef(footprint.center.x, 0.12f, footprint.center.y);
-    const float scale = footprint.size.x / turnstileSize.x;
-    glScalef(scale, scale, scale);
-    for (float x : {-1.40f, 1.40f}) {
-        drawBox({x, 0.74f, 0}, {0.15f, 0.10f, 2.82f}, palette::steel);
-        for (float z : {-1.30f, 1.30f}) {
-            drawBox({x, 0.38f, z}, {0.17f, 0.77f, 0.17f}, palette::steel);
-        }
-    }
-    constexpr float rotorX = -0.60f;
-    drawBox({rotorX, 0.09f, 0}, {0.48f, 0.18f, 0.42f}, palette::concrete);
-    drawBox({rotorX, 0.47f, 0}, {0.23f, 0.73f, 0.23f}, palette::steel);
-    drawBox({-1.40f, 0.83f, -1.18f}, {0.28f, 0.18f, 0.31f}, palette::steel);
-    drawBox({-1.40f, 0.925f, -1.18f}, {0.12f, 0.018f, 0.13f}, {0.29f, 0.82f, 0.50f});
+void drawValidationPedestal() {
+    drawBox({0,.45f,0},{.31f,.90f,.48f},palette::steel);
+    drawBox({0,.91f,0},{.34f,.09f,.48f},palette::facadeRed);
+    drawBox({0,.962f,.09f},{.16f,.018f,.12f},{.28f,.82f,.48f});
+    drawBox({.88f,.43f,0},{.095f,.86f,.095f},palette::steel);
+    drawBox({.88f,.88f,0},{.10f,.08f,1.55f},palette::steel);
+}
 
-    const ScopedMatrix rotor;
-    glTranslatef(rotorX, 0.84f, 0);
-    glRotatef(angle, 0.0f, 1.0f, 0.0f);
-    drawBox({0, 0, 0}, {0.29f, 0.19f, 0.29f}, palette::facadeRed);
+void drawTurnstileRotor() {
+    drawBox({}, {.23f,.16f,.23f}, palette::facadeRed);
     for (float degrees : {0.0f, 120.0f, 240.0f}) {
         const ScopedMatrix arm;
-        glRotatef(degrees, 0.0f, 1.0f, 0.0f);
-        drawBox({0.46f, 0, 0}, {0.86f, 0.08f, 0.085f}, palette::facadeWhite);
-        drawBox({0.83f, 0, 0}, {0.14f, 0.09f, 0.095f}, palette::facadeRed);
+        glRotatef(degrees,0,1,0);
+        drawBox({.30f,0,0},{.59f,.085f,.085f},palette::facadeWhite);
     }
 }
 
@@ -158,14 +146,19 @@ void AnimatedFacilities::init(citylab::Context& ctx, const StadiumLayout& layout
         ctx.log("Could not read turnstile keyframes. Using the default admission cycle.");
     }
 
-    const float turnstileScale = layout.turnstile.size.x / turnstileSize.x;
-    const auto turnstileOrigin = glm::vec3{layout.turnstile.center.x, 0.12f, layout.turnstile.center.y};
-    for (float x : {-1.40f, 1.40f}) {
-        ctx.addCollider(turnstileOrigin + glm::vec3{x - 0.09f, 0, -1.40f} * turnstileScale,
-                        turnstileOrigin + glm::vec3{x + 0.09f, 0.80f, 1.40f} * turnstileScale);
+    const float scale = layout.outerSize.x / 112.0f;
+    for (std::size_t i = 0; i < layout.turnstiles.size(); ++i) {
+        const auto center = layout.turnstiles[i];
+        const float side = i == 0 ? -1.0f : 1.0f;
+        const glm::vec3 origin{center.x,.12f,center.y};
+        ctx.addCollider(origin + glm::vec3{-.16f,0,-.24f}*scale,
+                        origin + glm::vec3{.16f,.97f,.24f}*scale);
+        const auto rail = origin + glm::vec3{side*.88f*scale,0,0};
+        ctx.addCollider(rail + glm::vec3{-.055f,0,-.78f}*scale,
+                        rail + glm::vec3{.055f,.93f,.78f}*scale);
     }
-    ctx.addCollider(turnstileOrigin + glm::vec3{-0.83f, 0, -0.21f} * turnstileScale,
-                    turnstileOrigin + glm::vec3{-0.37f, 0.92f, 0.21f} * turnstileScale);
+    validationPedestal_.compile(drawValidationPedestal);
+    turnstileRotor_.compile(drawTurnstileRotor);
     const float laneScale = layout.serviceLane.size.x / serviceLaneSize.x;
     const auto laneOrigin = glm::vec3{layout.serviceLane.center.x, laneHeight, layout.serviceLane.center.y};
     ctx.addCollider(laneOrigin + glm::vec3{-0.26f, 0, -1.82f} * laneScale,
@@ -232,13 +225,24 @@ void AnimatedFacilities::update(const citylab::Frame& frame, bool toggleShutter,
 
 void AnimatedFacilities::draw(const StadiumLayout& layout) const {
     drawShutter(layout.ticketOffice, shutter_.value());
-    drawTurnstile(layout.turnstile, admissionBaseAngle_ + admission_.sample(admissionElapsed_));
+    const float scale = layout.outerSize.x / 112.0f;
+    const float angle = admissionBaseAngle_ + admission_.sample(admissionElapsed_);
+    for (std::size_t i = 0; i < layout.turnstiles.size(); ++i) {
+        const ScopedMatrix gate;
+        const auto center = layout.turnstiles[i];
+        glTranslatef(center.x,.123f,center.y);
+        glScalef(i == 0 ? -scale : scale,scale,scale);
+        validationPedestal_.draw(drawValidationPedestal);
+        glTranslatef(0,.76f,-.265f);
+        glRotatef(angle,0,1,0);
+        turnstileRotor_.draw(drawTurnstileRotor);
+    }
     drawPad(layout.serviceLane, laneHeight, asphalt);
 
     const ScopedMatrix lane;
-    const float scale = layout.serviceLane.size.x / serviceLaneSize.x;
+    const float laneScale = layout.serviceLane.size.x / serviceLaneSize.x;
     glTranslatef(layout.serviceLane.center.x, laneHeight, layout.serviceLane.center.y);
-    glScalef(scale, scale, scale);
+    glScalef(laneScale,laneScale,laneScale);
     for (float z : {-1.51f, 1.51f}) {
         drawPad({{0.0f, z}, {18.9f, 0.075f}}, 0.01f, laneYellow);
     }

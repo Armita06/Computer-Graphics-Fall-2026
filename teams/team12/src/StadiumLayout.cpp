@@ -54,8 +54,12 @@ StadiumLayout makeStadiumLayout(const citylab::PlotInfo& plot) {
     layout.monument = {glm::vec2{15.0f, 40.0f} * scale, glm::vec2{5.0f, 5.0f} * scale};
     const float gateHalfWidth = plot.gateWidth * 0.5f;
     layout.gateClearance = rectangle(-gateHalfWidth, gateHalfWidth, front - checkedGateDepth, front);
-    layout.turnstile = {{-gateHalfWidth - 2.7f * scale, 40.5f * scale}, turnstileSize * scale};
-    layout.ticketOffice = {{gateHalfWidth + 4.0f * scale, front - 4.0f * scale}, ticketOfficeSize * scale};
+    layout.entrancePortal = {{layout.gateClearance.center.x, front - checkedGateDepth - 1.8f * scale},
+                             {plot.gateWidth + 2.8f * scale, 2.8f * scale}};
+    layout.directory = {gateHalfWidth + 5.45f * scale, front - .66f * scale};
+    layout.ticketOffice = {{gateHalfWidth + 5.0f * scale, front - 4.0f * scale}, ticketOfficeSize * scale};
+    layout.ticketCourt = rectangle(gateHalfWidth, gateHalfWidth + 9.0f * scale,
+                                   front - 12.0f * scale, front - 0.9f * scale);
     layout.entranceBillboard = {{-gateHalfWidth - 4.4f * scale, front - 3.5f * scale},
                                entranceBillboardSize * scale};
 
@@ -86,29 +90,30 @@ StadiumLayout makeStadiumLayout(const citylab::PlotInfo& plot) {
 
     const float entranceX = layout.stadiumCenter.x + layout.mainEntrance.x;
     const float entranceZ = layout.stadiumCenter.z + layout.mainEntrance.y;
-    const float plazaBack = 35.0f * scale;
-    const float plazaFront = 37.0f * scale;
+    const float plazaBack = 34.0f * scale;
+    const float plazaFront = 38.3f * scale;
     const float spineLeft = 41.0f * scale;
     const float spineRight = 45.0f * scale;
     const float pathHalfWidth = 2.0f * scale;
     const float shopFront = layout.fanShop.center.y + layout.fanShop.size.y * 0.5f;
-    const float turnstileHalf = layout.turnstile.size.x * 0.5f;
+    const float validationZ = entranceZ + 3.0f * scale;
+    layout.turnstiles = {{{entranceX - 1.43f * scale, validationZ},
+                          {entranceX + 1.43f * scale, validationZ}}};
     const float serviceWalkX = layout.operationsCenter.center.x - 4.0f * scale;
     const float operationsFront = layout.operationsCenter.center.y + layout.operationsCenter.size.y * 0.5f;
     const float laneBack = layout.serviceLane.center.y - layout.serviceLane.size.y * 0.5f;
     layout.paths = {{
         rectangle(-gateHalfWidth, gateHalfWidth, plazaFront, front),
         rectangle(entranceX - pathHalfWidth, layout.fanShop.center.x + pathHalfWidth, plazaBack, plazaFront),
-        rectangle(entranceX - pathHalfWidth, entranceX + pathHalfWidth, entranceZ, plazaBack),
+        rectangle(entranceX - pathHalfWidth, entranceX + pathHalfWidth, entranceZ - 2.6f * scale, plazaBack),
         rectangle(spineLeft, spineRight, serviceZ + tunnelHalfWidth, plazaBack),
         rectangle(layout.fanShop.center.x - pathHalfWidth, layout.fanShop.center.x + pathHalfWidth,
                   shopFront, plazaBack),
-        rectangle(gateHalfWidth, layout.ticketOffice.center.x - layout.ticketOffice.size.x * 0.5f,
-                  layout.ticketOffice.center.y - 2.2f * scale, layout.ticketOffice.center.y + 2.2f * scale),
+        layout.ticketCourt,
         rectangle(spineLeft, spineRight, operationsFront, serviceZ + tunnelHalfWidth),
         rectangle(spineLeft, serviceWalkX + 1.15f * scale, operationsFront, laneBack),
-        rectangle(layout.turnstile.center.x - turnstileHalf, layout.turnstile.center.x + turnstileHalf,
-                  plazaFront, layout.turnstile.center.y + turnstileHalf + 1.0f * scale),
+        rectangle(entranceX - 2.65f * scale, entranceX + 2.65f * scale,
+                  plazaBack, validationZ + 1.13f * scale),
     }};
     layout.seats = makeSeatPlacements(layout);
     return layout;

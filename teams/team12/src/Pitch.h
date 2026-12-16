@@ -4,6 +4,9 @@
 
 namespace team12 {
 
+inline constexpr float goalPostWidth = 0.12f;
+inline constexpr float pitchLineWidth = 0.13f;
+
 struct PitchScene {
     Mesh grass[2];
     Mesh runoff;
@@ -20,6 +23,6 @@ struct PitchScene {
 PitchScene makePitch(const StadiumLayout& layout);
 void applyPitchTransform(const StadiumLayout& layout);
 void drawPitch(const StadiumLayout& layout, const PitchScene& scene);
-void drawResponsiveGoalNet(const PitchScene& scene, float deflection);
+void drawResponsiveGoalNet(const PitchScene& scene, float side, float deflection);
 
 }  // namespace team12

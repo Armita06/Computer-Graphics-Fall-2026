@@ -245,6 +245,16 @@ The final scene uses three textures and 368 colliders. CityLab detected moving g
 
 The Phase 1 foundation, including each member's implemented components, is credited below. Mahan supplied the Phase 2 implementation plan and constraints. The plan assigns broadcast animation, curve mathematics and performance review to Amirabbas and facilities, match motion and particles to Mahan for team review and the oral demonstration. Codex assisted with C++ implementation, numerical checks, capture automation and this report. The crane, camera, flags, facilities and particle geometry use original meshes and existing CityLab helpers. The stadium's visual reference and existing artwork sources are documented below.
 
+## Entrance, facilities and goal celebration
+
+The redesign adds the gate-aligned Allianz Arena plaza, ticket court, furnished fan shop, a parking lot with nine parked vehicles and a seven-second goal celebration. The match demonstration starts automatically. Press **B** for Bayern or **N** for Barcelona while the ball is waiting for its next kick. **J**, **K** and **L** demonstrate a post hit, crossbar hit and wide shot. **F8** resets the demonstration and the scoreboard to 8-2.
+
+[Implementation report, paired screenshots and verification](report/redesign/README.md)
+
+[Targeted refinements, goal scoreboard and verification](report/refinements/README.md)
+
+[Landscaping and placement corrections, with before-and-after views](report/landscaping/README.md)
+
 ## Sources and licences
 
 Amirabbas built the stadium shell, roof, seating and grounds. Mahan implemented the pitch, goals, equipment and ticket booth. The [architecture note](ARCHITECTURE.md) records the remaining ownership and stages.

@@ -18,7 +18,6 @@ inline constexpr glm::vec2 entranceBillboardSize{5.6f, 0.62f};
 inline constexpr glm::vec2 fanShopSize{16.0f, 10.0f};
 inline constexpr glm::vec2 operationsCenterSize{12.0f, 8.0f};
 inline constexpr glm::vec2 serviceLaneSize{19.0f, 3.2f};
-inline constexpr glm::vec2 turnstileSize{3.0f, 3.0f};
 
 struct SeatPlacement {
     int id;  // Deterministic index in the generated bowl layout.
@@ -97,9 +96,12 @@ struct StadiumLayout {
     Footprint fanShop;
     Footprint operationsCenter;
     Footprint serviceLane;
-    Footprint turnstile;
+    std::array<glm::vec2, 2> turnstiles;
+    glm::vec2 directory;
     Footprint monument;
     Footprint gateClearance;
+    Footprint entrancePortal;
+    Footprint ticketCourt;
     std::array<Footprint, 9> paths;
     Footprint playerRoute;
 };

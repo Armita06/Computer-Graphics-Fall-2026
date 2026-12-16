@@ -30,7 +30,10 @@ void MatchAnimation::init(const StadiumLayout& layout, const PitchScene& pitch) 
     impactY_ = pitch.goalHeight * 0.34f;
     // At impact the leading surface of the ball reaches the tilted net.
     const float slope = 0.57f * pitch.rearDepth / pitch.goalHeight;
-    impactX_ = pitch.halfLength + pitch.rearDepth - slope * impactY_
+    goalLine_ = pitch.halfLength;
+    goalWidth_ = pitch.goalWidth;
+    goalHeight_ = pitch.goalHeight;
+    netX_ = pitch.halfLength + pitch.rearDepth - slope * impactY_
              - radius_ * std::hypot(1.0f, slope);
 
     buildFootball(whitePanels_, darkPanels_);
@@ -40,65 +43,114 @@ void MatchAnimation::init(const StadiumLayout& layout, const PitchScene& pitch) 
 }
 
 void MatchAnimation::reset() {
-    ballPosition_ = {startX_, radius_, 0.0f};
     waitSeconds_ = firstKickSeconds;
-    shotSeconds_ = 0.0f;
     netDeflection_ = 0.0f;
+    beginShot(Shot::Bayern);
     inPlay_ = false;
 }
 
-bool MatchAnimation::update(float dt, bool shotRequested) {
+glm::vec3 MatchAnimation::flightPosition(float u) const {
+    const float travel = u * u * (2.0f - u);
+    const float lift = 4.0f * .92f * scale_ * u * (1.0f - u);
+    return {glm::mix(startX_, impactX_, travel),
+            glm::mix(radius_, targetY_, u) + lift, targetZ_ * u};
+}
+
+float MatchAnimation::flightTimeAt(float x) const {
+    float lo = 0.0f, hi = 1.0f;
+    for (int i = 0; i < 20; ++i) {
+        const float u = (lo + hi) * .5f;
+        if (flightPosition(u).x < x) lo = u;
+        else hi = u;
+    }
+    return hi;
+}
+
+void MatchAnimation::beginShot(Shot request) {
+    shot_ = request;
+    shotSeconds_ = 0;
+    netDeflection_ = 0;
+    inPlay_ = true;
+    side_ = request == Shot::Barcelona ? -1.0f : 1.0f;
+    impactX_ = netX_;
+    targetY_ = impactY_;
+    targetZ_ = 0;
+    if (request == Shot::Post || request == Shot::Crossbar) {
+        impactX_ = goalLine_ - goalPostWidth*.5f - radius_;
+        if (request == Shot::Post) targetZ_ = goalWidth_*.5f;
+        else targetY_ = goalHeight_;
+    }
+    if (request == Shot::Wide) {
+        targetZ_ = goalWidth_*.5f + 1.6f*scale_;
+    }
+
+    shotScorer_ = Scorer::None;
+    const float fullCrossing = goalLine_ + pitchLineWidth*.5f + radius_;
+    if (impactX_ > fullCrossing) {
+        const float firstContact = flightTimeAt(goalLine_ - goalPostWidth*.5f - radius_);
+        const float crossing = flightTimeAt(fullCrossing);
+        const float lastContact = flightTimeAt(goalLine_ + goalPostWidth*.5f + radius_);
+        // The lateral trajectory is monotone. The vertical parabola peaks
+        // either inside the post slab or at one of its endpoints.
+        const float lift = 4.0f*.92f*scale_;
+        const float apex = std::clamp((targetY_ - radius_ + lift)/(2*lift),firstContact,lastContact);
+        const float highest = flightPosition(apex).y;
+        const float widest = std::abs(flightPosition(std::max(lastContact,crossing)).z);
+        if (highest + radius_ < goalHeight_ - goalPostWidth*.5f &&
+            widest + radius_ < goalWidth_*.5f - goalPostWidth*.5f) {
+            shotScorer_ = side_ > 0 ? Scorer::Bayern : Scorer::Barcelona;
+            goalSeconds_ = crossing * flightSeconds;
+        }
+    }
+    ballPosition_ = {side_*startX_,radius_,0};
+}
+
+GoalEvent MatchAnimation::update(float dt, Shot request) {
     if (!inPlay_) {
-        const float untilKick = shotRequested ? 0.0f : waitSeconds_;
+        const float untilKick = request == Shot::None ? waitSeconds_ : 0.0f;
         if (dt < untilKick) {
             waitSeconds_ -= dt;
-            return false;
+            return {};
         }
         dt -= untilKick;
-        shotSeconds_ = 0.0f;
-        inPlay_ = true;
+        beginShot(request == Shot::None ? Shot::Bayern : request);
     }
 
     const float next = shotSeconds_ + dt;
-    const bool goal = shotSeconds_ < flightSeconds && next >= flightSeconds;
+    GoalEvent event;
+    if (shotScorer_ != Scorer::None && shotSeconds_ < goalSeconds_ && next >= goalSeconds_) {
+        event = {shotScorer_, next - goalSeconds_};
+    }
     shotSeconds_ = std::min(next, cycleSeconds);
     sampleShot();
     if (shotSeconds_ == cycleSeconds) {
         inPlay_ = false;
         waitSeconds_ = std::max(0.0f, repeatWaitSeconds - (next - cycleSeconds));
     }
-    return goal;
+    return event;
 }
 
 void MatchAnimation::sampleShot() {
     if (shotSeconds_ < flightSeconds) {
-        const float u = shotSeconds_ / flightSeconds;
-        // Kick acceleration and a parabolic arc with the two end heights prescribed.
-        const float travel = u * u * (2.0f - u);
-        const float lift = 4.0f * 0.92f * scale_ * u * (1.0f - u);
-        ballPosition_ = {glm::mix(startX_, impactX_, travel),
-                         glm::mix(radius_, impactY_, u) + lift, 0.0f};
-        return;
+        ballPosition_ = flightPosition(shotSeconds_ / flightSeconds);
+    } else {
+        const float sinceImpact = shotSeconds_ - flightSeconds;
+        if (shotScorer_ != Scorer::None) {
+            const float remaining = 1.0f - glm::smoothstep(netResponseSeconds*.75f,netResponseSeconds,sinceImpact);
+            netDeflection_ = scale_*netAmplitude*std::exp(-netDamping*sinceImpact)
+                           * std::sin(netFrequency*sinceImpact)*remaining;
+        }
+        const float settledX = impactX_ - (shot_ == Shot::Crossbar || shot_ == Shot::Post
+                                          ? 1.75f : .72f)*scale_;
+        const float settle = std::min(sinceImpact / settleSeconds,1.0f);
+        const float retreat = glm::smoothstep(returnStartSeconds,cycleSeconds,shotSeconds_);
+        const float rebound = std::max(0.0f,netDeflection_)*.46f*(1-settle);
+        ballPosition_ = {glm::mix(glm::mix(impactX_,settledX,glm::smoothstep(0.0f,1.0f,settle)),
+                                  startX_,retreat)+rebound,
+                         radius_+(targetY_-radius_)*(1-settle)*(1-settle),
+                         targetZ_*(1-retreat)};
     }
-
-    const float sinceImpact = shotSeconds_ - flightSeconds;
-    const float remaining = 1.0f - glm::smoothstep(netResponseSeconds * 0.75f,
-                                                 netResponseSeconds, sinceImpact);
-    netDeflection_ = scale_ * netAmplitude * std::exp(-netDamping * sinceImpact)
-                   * std::sin(netFrequency * sinceImpact) * remaining;
-    const float settledX = impactX_ - 0.72f * scale_;
-    if (sinceImpact <= settleSeconds) {
-        const float s = sinceImpact / settleSeconds;
-        const float height = radius_ + (impactY_ - radius_) * (1.0f - s) * (1.0f - s);
-        const float rebound = std::max(0.0f, netDeflection_) * 0.46f * (1.0f - s);
-        ballPosition_ = {glm::mix(impactX_, settledX, glm::smoothstep(0.0f, 1.0f, s))
-                         + rebound, height, 0.0f};
-        return;
-    }
-
-    // During the pause the ball rests behind the line. It then rolls back to the mark.
-    const float retreat = glm::smoothstep(returnStartSeconds, cycleSeconds, shotSeconds_);
-    ballPosition_ = {glm::mix(settledX, startX_, retreat), radius_, 0.0f};
+    ballPosition_.x *= side_;
 }
 
 void MatchAnimation::drawBall() const {
@@ -111,11 +163,12 @@ void MatchAnimation::drawBall() const {
 void MatchAnimation::draw(const StadiumLayout& layout, const PitchScene& pitch) const {
     const ScopedMatrix pitchFrame;
     applyPitchTransform(layout);
-    drawResponsiveGoalNet(pitch, netDeflection_);
+    drawResponsiveGoalNet(pitch, 1.0f, side_ > 0 ? netDeflection_ : 0);
+    drawResponsiveGoalNet(pitch, -1.0f, side_ < 0 ? netDeflection_ : 0);
 
     const ScopedMatrix ballFrame;
     glTranslatef(ballPosition_.x, ballPosition_.y, ballPosition_.z);
-    const float roll = glm::degrees((startX_ - ballPosition_.x) / radius_);
+    const float roll = glm::degrees((side_*startX_ - ballPosition_.x) / radius_);
     glRotatef(roll, 0.0f, 0.0f, 1.0f);
     ballList_.draw([&] { drawBall(); });
 }
