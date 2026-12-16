@@ -62,8 +62,8 @@ void ServiceRoute::drawGuide() const {
     color({.1f,1.f,.72f});
     glBegin(GL_LINE_LOOP);
     for (const auto& c : path_.curves())
-        for (int j = 0; j < RoutePath::samples; ++j) {
-            const auto p = point(c, float(j)/RoutePath::samples);
+        for (int j = 0; j < 48; ++j) {
+            const auto p = point(c, float(j)/48);
             glVertex3f(p.x,.17f,p.y);
         }
     glEnd();
@@ -80,7 +80,8 @@ void ServiceRoute::drawGuide() const {
     // Independent midpoint from the hand calculation in the report.
     glPushMatrix();
     glTranslatef(-27.5f,.34f,31.4375f);
-    citylab::shapes::sphere(.23f,8,5);
+    color({1.f,.36f,.07f});
+    citylab::shapes::sphere(.32f,8,5);
     glPopMatrix();
     glPopAttrib();
 }
