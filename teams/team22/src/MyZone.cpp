@@ -136,25 +136,15 @@ void segments(unsigned mask, Color shade) {
     glEnd();
 }
 
-void pump(float x, float z, Color grade, bool premium, bool refueling) {
+void pumpMeter(float side, float liters) {
     glPushMatrix();
-    glTranslatef(x, .20f, z);
-    glPushMatrix();
-    glScalef(1.05f, 1.8f, .78f);
-    color(white);
-    prism(cabinet, 0, 1);
-    glPopMatrix();
-    for (float side : {-1.f, 1.f}) {
-        block(0, .54f, side * .399f, .76f, .72f, .035f, grade);
-        block(0, 1.26f, side * .399f, .73f, .48f, .03f, ink);
-        block(0, 1.34f, side * .421f, .44f, .16f, .014f, teal);
-        glPushMatrix();
         glTranslatef(0, 1.34f, side * .431f);
         if (side < 0) glRotatef(180, 0, 1, 0);
         glScalef(.34f, .34f, 1);
         constexpr float offsets[] = {-.44f, -.15f, .23f, .52f};
-        const unsigned display[] = {refueling ? digits[4] : 0u,
-                                    refueling ? digits[5] : digits[0], digits[0], 0x38u};
+        const int tenth=std::clamp(int(liters*10.f+.001f),0,999);
+        const unsigned display[] = {tenth>=100?digits[tenth/100]:0u,
+                                    digits[(tenth/10)%10], digits[tenth%10], 0x38u};
         for (int i = 0; i < 4; ++i) {
             glPushMatrix();
             glTranslatef(offsets[i], 0, 0);
@@ -169,6 +159,26 @@ void pump(float x, float z, Color grade, bool premium, bool refueling) {
         glVertex3f(.073f, -.109f, 0);
         glVertex3f(.018f, -.109f, 0);
         glEnd();
+        glPopMatrix();
+}
+
+void pump(float x, float z, Color grade, bool premium, bool refueling) {
+    glPushMatrix();
+    glTranslatef(x, .20f, z);
+    glPushMatrix();
+    glScalef(1.05f, 1.8f, .78f);
+    color(white);
+    prism(cabinet, 0, 1);
+    glPopMatrix();
+    for (float side : {-1.f, 1.f}) {
+        block(0, .54f, side * .399f, .76f, .72f, .035f, grade);
+        block(0, 1.26f, side * .399f, .73f, .48f, .03f, ink);
+        block(0, 1.34f, side * .421f, .44f, .16f, .014f, teal);
+        if (!refueling) pumpMeter(side,0);
+        glPushMatrix();
+        glTranslatef(0, 1.34f, side * .431f);
+        if (side < 0) glRotatef(180, 0, 1, 0);
+        glScalef(.34f, .34f, 1);
         glTranslatef(.12f, -2.38f, -.004f);
         // S identifies the premium island and U the regular islands.
         segments(premium ? 0x6d : 0x3e, white);
@@ -177,7 +187,20 @@ void pump(float x, float z, Color grade, bool premium, bool refueling) {
     block(0, 1.78f, 0, .89f, .12f, .71f, grade);
     block(.53f, .98f, 0, .16f, .33f, .16f, ink);
     hangingHose(.63f, 1.48f, .12f, 1.05f);
-    if (refueling) block(-.53f, 1.36f, .13f, .10f, .105f, .105f, ink);
+    if (refueling) {
+        block(-.53f, 1.36f, .13f, .10f, .105f, .105f, ink);
+        block(-.55f,.90f,.13f,.10f,.26f,.17f,ink);
+    }
+    glPopMatrix();
+}
+
+void drawFuelMeter(float x,float z,const RefuelPose& pose) {
+    glPushMatrix();
+    glTranslatef(x,.20f,z);
+    glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT);
+    glDisable(GL_LIGHTING);
+    for(float side:{-1.f,1.f}) pumpMeter(side,pose.liters);
+    glPopAttrib();
     glPopMatrix();
 }
 
@@ -698,7 +721,14 @@ void fuelLaneMarkings(float gateDepth) {
             paving(x, .044f, z - 2.50f, 2.66f, .14f, amber);
         }
     }
-    for (float x : {-9.3f, -19.3f, -27.7f}) arrow(x, 3.75f, 90, exitPaint);
+    arrow(-27.7f, 3.75f, 90, exitPaint);
+    // Wash circulation is the short loop behind the fuel forecourt, not a pump bay.
+    constexpr Color washPaint{.40f,.80f,.87f};
+    arrow(-10.4f,-4.f,180,washPaint);
+    arrow(-17.f,-8.6f,0,washPaint);
+    arrow(-13.1f,4.7f,90,washPaint);
+    for(float z:{-6.f,-3.f,0.f})
+        paving(-8.8f,.039f,z,.105f,1.3f,washPaint);
     for (float z : {10.f, 22.f, 33.f}) arrow(-31.9f, z, 180, exitPaint);
     for (float x : {-25.f, -16.f, -6.6f}) arrow(x, gateDepth - 12.4f, -90, exitPaint);
     for (float x : {-28.f, -24.f, -20.f, -16.f, -12.f, -8.f})
@@ -842,7 +872,7 @@ public:
         chargePhase_ = float(std::fmod(seconds_, 1.8) / 1.8);
         wash_.update(dt, seconds_, route_.pose().washSeconds);
         deliveryAngle_ = 77.f * repeatingEase(seconds_, 12.f, 0.f, 2.5f, 6.f);
-        refuelReach_ = repeatingEase(seconds_, 11.f, .7f, 1.7f, 7.5f);
+        refuel_ = RefuelPose::at(seconds_);
         if (toggleRoute_) {
             showRoute_ = !showRoute_;
             toggleRoute_ = false;
@@ -858,7 +888,8 @@ public:
         seconds_ = 0;
         barrierMotion_.reset();
         showRoute_ = toggleBarrier_ = toggleRoute_ = false;
-        deliveryAngle_ = refuelReach_ = chargePhase_ = 0;
+        deliveryAngle_ = chargePhase_ = 0;
+        refuel_ = RefuelPose::at(0);
         wash_.reset();
         route_.reset();
     }
@@ -876,7 +907,8 @@ public:
         wash_.draw();
         barrier(washGate, std::max(barrierMotion_.angle(),route_.pose().gateAngle));
         barrier(deliveryGate, deliveryAngle_);
-        drawRefueling(-6.f, fuelDepth + 3.6f, refuelReach_);
+        drawRefueling(-6.f, fuelDepth + 3.6f, refuel_);
+        drawFuelMeter(-6.f, fuelDepth + 3.6f, refuel_);
     }
 
 private:
@@ -885,7 +917,8 @@ private:
     WashStation wash_;
     double seconds_ = 0;
     BarrierMotion barrierMotion_;
-    float deliveryAngle_ = 0, refuelReach_ = 0, chargePhase_ = 0;
+    float deliveryAngle_ = 0, chargePhase_ = 0;
+    RefuelPose refuel_ = RefuelPose::at(0);
     bool toggleBarrier_ = false, showRoute_ = false, toggleRoute_ = false;
 };
 }  // namespace team22

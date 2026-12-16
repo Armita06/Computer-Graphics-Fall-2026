@@ -18,7 +18,7 @@ struct RoutePose {
 
 class RoutePath {
 public:
-    static constexpr int pieces = 12, samples = 96, queueIndex = 10;
+    static constexpr int pieces = 10, samples = 96, queueIndex = 8;
     static constexpr float speedMetersPerSecond = 3.f, wheelRadius = .32f;
     static constexpr float rampSeconds = 1.2f, waitSeconds = 3.f, washSeconds = 12.f;
     using Cubic = std::array<glm::vec2, 4>;
@@ -48,19 +48,19 @@ inline glm::vec2 tangent(const std::array<glm::vec2, 4>& c, float u) {
 
 inline RoutePath::RoutePath() {
     // Start beneath the wash; leave through the rear, return along the
-    // adjacent fuel lane, turn in the arrival apron, and queue before the wash.
+    // dedicated wash-side circulation lane, turn before the fuel forecourt, and queue.
     constexpr std::array<glm::vec2, pieces> knots{{
-        {-17,-3}, {-17,-8.7f}, {-12.5f,-10.2f}, {-11.7f,-5},
-        {-11.7f,7}, {-11.7f,25}, {-12,33}, {-19.3f,34},
-        {-19.3f,25}, {-19.3f,12}, {-17,5}, {-17,1}
+        {-17,-3}, {-17,-8.5f}, {-14.1f,-11.3f}, {-10.4f,-8.6f},
+        {-10.4f,-2.5f}, {-10.4f,1.8f}, {-12.7f,4.8f}, {-15.7f,5.1f},
+        {-17,4.1f}, {-17,1}
     }};
     for (int i=0;i<pieces;++i) {
         const auto a=knots[(i+pieces-1)%pieces], b=knots[i];
         const auto c=knots[(i+1)%pieces], d=knots[(i+2)%pieces];
         auto out=(c-a)/6.f, in=(d-b)/6.f;
         // Straight tangents at the wash stop and entry keep the car centered.
-        if (i==0 || i==10 || i==11) out.x=0;
-        if ((i+1)%pieces==0 || i+1==10 || i+1==11) in.x=0;
+        if (i==0 || i==queueIndex || i==pieces-1) out.x=0;
+        if ((i+1)%pieces==0 || i+1==queueIndex || i+1==pieces-1) in.x=0;
         curves_[i]={b,b+out,c-in,c};
         auto previous=b;
         for(int j=1;j<=samples;++j) {

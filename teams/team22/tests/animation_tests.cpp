@@ -4,6 +4,7 @@
 #include "ShutterTrack.h"
 #include "WaterSpray.h"
 #include "WashPose.h"
+#include "RefuelMotion.h"
 #include <cassert>
 #include <iostream>
 #include <limits>
@@ -37,7 +38,7 @@ void route() {
         assert(glm::length(a[3]-b[0])<.001f);
         assert(glm::length(tangent(a,1)-tangent(b,0))<.001f);
     }
-    assert(glm::length(point(c[0],.5f)-glm::vec2(-17.28125f,-6.00625f))<.003f);
+    assert(glm::length(point(c[0],.5f)-glm::vec2(-17.18125f,-5.825f))<.003f);
     const auto start=r.pose(0), loop=r.pose(r.cycleSeconds());
     assert(glm::length(start.position-loop.position)<.001f);
     assert(glm::length(start.forward-loop.forward)<.001f);
@@ -48,13 +49,16 @@ void route() {
     for(double t=0;t<r.cycleSeconds();t+=.01) {
         const auto a=r.pose(t), b=r.pose(t+.01);
         assert(glm::length(a.forward)>1.f);
-        assert(a.position.x>-23 && a.position.x<-8 && a.position.y>-13 && a.position.y<38);
+        assert(a.position.x>-23 && a.position.x<-8 && a.position.y>-13 && a.position.y<6);
         assert(b.traveledMeters+1e-4>=a.traveledMeters);
+        // Full oriented sedan footprint stays behind the pump forecourt (z=6.8).
+        const auto f=glm::normalize(a.forward);
+        assert(a.position.y+1.86f*std::abs(f.y)+.94f*std::abs(f.x)<6.8f);
         if(a.washSeconds>=0) {
             assert(a.speed==0 && glm::length(a.position-glm::vec2(-17,-3))<.001f);
             ++washSamples;
         } else if(a.stopped && b.stopped) {
-            assert(glm::length(a.position-glm::vec2(-17,5))<.002f);
+            assert(glm::length(a.position-glm::vec2(-17,4.1f))<.002f);
             assert(a.braking && a.speed==0);
             ++queueSamples;
         }
@@ -127,7 +131,33 @@ void washPose() {
     assert(!drying.spraying && drying.drying && near(drying.fans[0],23.f));
 }
 
+void refueling() {
+    const auto start=RefuelPose::at(0);
+    assert(glm::length(start.hand-start.grip)>.20f && start.liters==0);
+    const auto grip=RefuelPose::at(2.5);
+    assert(glm::length(grip.hand-grip.grip)<.001f);
+    assert(glm::length(grip.grip-start.grip)<.001f);
+    for(int cycle=0;cycle<3;++cycle) {
+        const double offset=20*cycle;
+        float last=0;
+        for(double t=0;t<20;t+=.01) {
+            const auto p=RefuelPose::at(offset+t);
+            assert(p.liters>=last-.001f); last=p.liters;
+            if(t>=2.5 && t<=17.9) assert(glm::length(p.hand-p.grip)<.001f);
+            if(p.pumping) assert(glm::length(p.grip-glm::vec3(-2.05f,.856f,1.095f))<.001f);
+            const float a=glm::radians(p.yaw);
+            const auto v=p.hand-p.body;
+            const glm::vec3 h{std::cos(a)*v.x-std::sin(a)*v.z,v.y,std::sin(a)*v.x+std::cos(a)*v.z};
+            assert(glm::length(h-glm::vec3(-.237f,1.188f,.037f))<.66f);
+        }
+        assert(near(RefuelPose::at(offset+10).liters,(36+6*cycle)/2.f));
+        assert(near(RefuelPose::at(offset+19).liters,36+6*cycle));
+        assert(glm::length(RefuelPose::at(offset+19.5).hand-start.hand)<.001f);
+    }
+    assert(RefuelPose::at(60).liters==0);
+}
+
 int main() {
-    easingAndBarrier(); route(); shutter(); water(); washPose();
+    easingAndBarrier(); route(); shutter(); water(); washPose(); refueling();
     std::cout<<"phase 2 CPU regression checks: PASS\n";
 }
