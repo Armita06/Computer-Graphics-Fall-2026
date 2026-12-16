@@ -815,25 +815,34 @@ public:
     }
 
     void update(const citylab::Frame& frame) override {
-        seconds_ += frame.dt;
-        wash_.update(frame.dt);
+        // Animation state is advanced here; draw uses the resulting pose.
+        const float dt = std::isfinite(frame.dt) ? std::max(0.f, frame.dt) : 0.f;
+        seconds_ += dt;
+        wash_.update(dt);
+        deliveryAngle_ = 77.f * repeatingEase(seconds_, 12.f, 0.f, 2.5f, 6.f);
+        refuelReach_ = repeatingEase(seconds_, 11.f, .7f, 1.7f, 7.5f);
+        if (toggleRoute_) {
+            showRoute_ = !showRoute_;
+            toggleRoute_ = false;
+        }
         if (toggleBarrier_) {
             barrierMotion_.toggle();
             toggleBarrier_ = false;
         }
-        barrierMotion_.update(frame.dt);
+        barrierMotion_.update(dt);
     }
 
     void reset() override {
         seconds_ = 0;
         barrierMotion_.reset();
-        showRoute_ = toggleBarrier_ = false;
+        showRoute_ = toggleBarrier_ = toggleRoute_ = false;
+        deliveryAngle_ = refuelReach_ = 0;
         wash_.reset();
     }
 
     void onKey(int key) override {
         if (key == 'b') toggleBarrier_ = !toggleBarrier_;
-        if (key == 'p') showRoute_ = !showRoute_;
+        if (key == 'p') toggleRoute_ = !toggleRoute_;
     }
 
     void draw(const citylab::Context&) const override {
@@ -842,11 +851,8 @@ public:
         if (showRoute_) route_.drawGuide();
         wash_.draw(seconds_);
         barrier(washGate, barrierMotion_.angle());
-        const float period = float(std::fmod(seconds_, 12.0));
-        barrier(deliveryGate, 77.f * eased(period / 2.5f) * (1-eased((period-6.f)/2.5f)));
-        const float refuelPhase = float(std::fmod(seconds_, 11.0));
-        drawRefueling(-6.f, fuelDepth + 3.6f,
-                      eased((refuelPhase - .7f) / 1.7f) * (1-eased((refuelPhase - 7.5f) / 1.7f)));
+        barrier(deliveryGate, deliveryAngle_);
+        drawRefueling(-6.f, fuelDepth + 3.6f, refuelReach_);
     }
 
 private:
@@ -855,7 +861,8 @@ private:
     WashStation wash_;
     double seconds_ = 0;
     BarrierMotion barrierMotion_;
-    bool toggleBarrier_ = false, showRoute_ = false;
+    float deliveryAngle_ = 0, refuelReach_ = 0;
+    bool toggleBarrier_ = false, showRoute_ = false, toggleRoute_ = false;
 };
 }  // namespace team22
 
