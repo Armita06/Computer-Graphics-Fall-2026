@@ -11,8 +11,6 @@ namespace {
 using namespace drawing;
 constexpr float x = -17, z = -3;
 constexpr float pi = 3.14159265358979323846f;
-constexpr float dtStep = 1.f/120;
-constexpr glm::vec3 gravity{0,-9.81f,0}, wind{.85f,0,.24f};
 constexpr Color steel{.20f,.28f,.29f}, aqua{.08f,.52f,.49f}, cream{.93f,.90f,.77f};
 
 void joint(float x, float y, float z) {
@@ -71,39 +69,8 @@ void WashStation::build(citylab::Context& ctx) {
     paving(x,.032f,z,1.3f,7.53f,{.26f,.39f,.39f});
 }
 
-void WashStation::emit(Drop& d) {
-    const auto sample = [this](float a,float b) {
-        return std::uniform_real_distribution<float>(a,b)(random_);
-    };
-    const float angle = sample(-.46f,.46f), speed = sample(1.25f,2.8f);
-    d = {{sample(-1.85f,1.85f),2.88f,sample(-2.8f,1.8f)},
-         {speed*std::sin(angle),-speed*std::cos(angle),sample(-.58f,.58f)},
-         0,sample(.43f,.52f)};
-}
-
-void WashStation::step(float dt) {
-    for (auto& d : drops_) {
-        d.p += d.velocity*dt; // Forward Euler: use the velocity at the beginning of the step.
-        d.velocity += (gravity+wind)*dt;
-        d.age += dt;
-        if (d.age >= d.life) emit(d);
-    }
-}
-
-void WashStation::reset() {
-    random_.seed(2202);
-    backlog_ = 0;
-    for (auto& d : drops_) emit(d);
-    for (int i=0;i<89;++i) step(dtStep);
-}
-
-void WashStation::update(float dt) {
-    backlog_ += dt;
-    while (backlog_ >= dtStep) {
-        step(dtStep);
-        backlog_ -= dtStep;
-    }
-}
+void WashStation::reset() { spray_.reset(); }
+void WashStation::update(float dt) { spray_.update(dt); }
 
 void WashStation::draw(double seconds) const {
     glPushMatrix();
@@ -124,7 +91,7 @@ void WashStation::draw(double seconds) const {
     glDisable(GL_CULL_FACE);
     glBegin(GL_TRIANGLES);
     glNormal3f(0,0,1);
-    for (const auto& d : drops_) {
+    for (const auto& d : spray_.drops()) {
         const float u = d.age/d.life, r = .031f-.015f*u;
         color({.51f+.32f*u,.83f+.14f*u,1});
         glVertex3f(d.p.x-r,d.p.y-r,d.p.z);
