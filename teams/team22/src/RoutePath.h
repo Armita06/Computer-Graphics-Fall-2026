@@ -14,13 +14,17 @@ struct RoutePose {
 class RoutePath {
 public:
     static constexpr int pieces = 6;
-    static constexpr int samples = 48;
+    static constexpr int samples = 96;
     static constexpr float speedMetersPerSecond = 5.f;
     static constexpr float wheelRadius = .27f;
     using Cubic = std::array<glm::vec2, 4>;
     RoutePath();
     RoutePose pose(double seconds) const;
     float length() const { return meters_.back(); }
+    static constexpr float rampSeconds = 1.6f, waitSeconds = 3.f;
+    double cycleSeconds() const {
+        return double(length())/speedMetersPerSecond + rampSeconds + waitSeconds;
+    }
     const auto& curves() const { return curves_; }
 private:
     std::array<Cubic, pieces> curves_{};
@@ -60,13 +64,13 @@ inline RoutePath::RoutePath() {
 }
 
 inline RoutePose RoutePath::pose(double seconds) const {
-    constexpr float rampSeconds = 1.6f, waitSeconds = 3.f;
     constexpr float rampMeters = speedMetersPerSecond * rampSeconds / 2;
     const float queueMeters = meters_[2*samples];
     const float slowAt = (queueMeters-rampMeters) / speedMetersPerSecond;
     const float stopAt = slowAt + rampSeconds;
     const float leaveAt = stopAt + waitSeconds;
-    const float cycle = meters_.back()/speedMetersPerSecond + rampSeconds + waitSeconds;
+    const double cycle = cycleSeconds();
+    seconds = std::isfinite(seconds) ? std::max(0.0, seconds) : 0.0;
     const float time = float(std::fmod(seconds, cycle));
     float traveled;
     if (time < slowAt) {
@@ -84,7 +88,7 @@ inline RoutePose RoutePath::pose(double seconds) const {
     }
     const double totalMeters = std::floor(seconds/cycle)*meters_.back() + traveled;
 
-    traveled = std::min(traveled, std::nextafter(meters_.back(),0.f));
+    traveled = std::clamp(traveled, 0.f, std::nextafter(meters_.back(),0.f));
     const auto it = std::upper_bound(meters_.begin(), meters_.end(), traveled);
     const int j = int(it - meters_.begin()) - 1;
     const float fraction = (traveled-meters_[j]) / (meters_[j+1]-meters_[j]);
