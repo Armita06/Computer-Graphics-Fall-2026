@@ -25,6 +25,8 @@ void ServiceRoute::drawVehicle() const {
     for (float side : {-1.f,1.f}) {
         block(side*.715f,1.02f,.46f,.024f,.30f,1.15f,glass);
         block(side*.51f,.61f,1.593f,.30f,.12f,.044f,{.97f,.92f,.65f});
+        luminousPanel(side*.54f,.60f,-1.593f,.26f,.13f,.043f,
+                      pose_.braking ? Color{1.f,.23f,.10f} : Color{.42f,.08f,.055f});
         for (float z : {-1.04f,1.04f}) {
             glPushMatrix();
             glTranslatef(side*.70f,wheelRadius,z);

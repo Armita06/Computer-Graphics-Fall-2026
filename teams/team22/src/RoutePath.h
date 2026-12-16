@@ -9,6 +9,8 @@ struct RoutePose {
     glm::vec2 position{}, forward{0,1};
     double traveledMeters = 0;
     bool stopped = false;
+    float speed = 0;
+    bool braking = false;
 };
 
 class RoutePath {
@@ -72,17 +74,23 @@ inline RoutePose RoutePath::pose(double seconds) const {
     const double cycle = cycleSeconds();
     seconds = std::isfinite(seconds) ? std::max(0.0, seconds) : 0.0;
     const float time = float(std::fmod(seconds, cycle));
-    float traveled;
+    float traveled, speed = speedMetersPerSecond;
+    bool braking = false;
     if (time < slowAt) {
         traveled = time * speedMetersPerSecond;
     } else if (time < stopAt) {
         const float u = (time-slowAt)/rampSeconds;
         traveled = queueMeters - rampMeters*(1-u)*(1-u);
+        speed *= (1-u);
+        braking = true;
     } else if (time < leaveAt) {
         traveled = queueMeters;
+        speed = 0;
+        braking = true;
     } else if (time < leaveAt + rampSeconds) {
         const float u = (time-leaveAt)/rampSeconds;
         traveled = queueMeters + rampMeters*u*u;
+        speed *= u;
     } else {
         traveled = queueMeters + rampMeters + (time-leaveAt-rampSeconds)*speedMetersPerSecond;
     }
@@ -95,6 +103,6 @@ inline RoutePose RoutePath::pose(double seconds) const {
     const int i = j / samples;
     const float u = (j % samples + fraction)/samples;
     return {point(curves_[i], u), tangent(curves_[i], u), totalMeters,
-            time >= stopAt && time < leaveAt};
+            time >= stopAt && time < leaveAt, speed, braking};
 }
 }
