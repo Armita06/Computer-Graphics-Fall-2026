@@ -42,7 +42,8 @@ ServiceRoute::ServiceRoute() {
 }
 
 void ServiceRoute::drawVehicle(double seconds) const {
-    const float traveled = float(std::fmod(seconds * speedMetersPerSecond, meters_.back()));
+    const float wrapped = float(std::fmod(seconds * speedMetersPerSecond, meters_.back()));
+    const float traveled = wrapped < meters_.back() ? wrapped : 0.f;
     const auto it = std::upper_bound(meters_.begin(), meters_.end(), traveled);
     const int j = int(it - meters_.begin()) - 1;
     const float fraction = (traveled-meters_[j]) / (meters_[j+1]-meters_[j]);

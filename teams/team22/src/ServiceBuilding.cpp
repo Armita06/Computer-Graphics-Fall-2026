@@ -176,8 +176,8 @@ void shopShelf(Context& ctx, float x, float z) {
         block(x, y, z, 1.44f, .065f, 4.33f, oak);
         for (float side : {-1.f, 1.f}) {
             block(x + side * .73f, y, z, .045f, .09f, 4.33f, jade);
-            for (int product = 0; product < 8; ++product) {
-                const float pz = z + (product - 3.5f) * .493f;
+            for (int product = 0; product < 6; ++product) {
+                const float pz = z + (product - 2.5f) * .66f;
                 const float height = .20f + (product % 3) * .045f;
                 stockedProduct(x + side * .45f, y + .035f, pz, height,
                                packs[(product + level) % 4], level);
@@ -279,9 +279,9 @@ void drinkCooler(Context& ctx) {
     for (int level = 0; level < 4; ++level) {
         const float y = .43f + level * .36f;
         block(-9.88f, y, coolerZ, 1.18f, .045f, 4.78f, {.61f, .71f, .70f});
-        for (int drink = 0; drink < 12; ++drink) {
+        for (int drink = 0; drink < 10; ++drink) {
             constexpr Color drinks[] = {{.82f,.47f,.20f}, {.30f,.65f,.59f}, {.80f,.76f,.47f}};
-            stockedProduct(-9.55f, y + .025f, coolerZ + (drink - 5.5f) * .384f,
+            stockedProduct(-9.55f, y + .025f, coolerZ + (drink - 4.5f) * .46f,
                            .17f + (drink % 3) * .03f, drinks[level % 3], level % 3);
         }
     }

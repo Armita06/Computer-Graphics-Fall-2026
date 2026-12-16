@@ -121,6 +121,7 @@ float WashStation::shutterPosition(double seconds) const {
     const float cycle = float(std::fmod(seconds, shutter_.back().x));
     const auto next = std::upper_bound(shutter_.begin(), shutter_.end(), cycle,
         [](float t, glm::vec2 key) { return t < key.x; });
+    if (next == shutter_.end()) return shutter_.back().y;
     const auto a = *(next-1), b = *next;
     return glm::mix(a.y,b.y,eased((cycle-a.x)/(b.x-a.x)));
 }
