@@ -8,6 +8,7 @@ public:
     ServiceRoute();
     void drawVehicle(double seconds) const;
     void drawGuide() const;
+    void drawQueueMarking() const;
 private:
     static constexpr int pieces = 6;
     static constexpr int samples = 48;

@@ -100,6 +100,20 @@ void ServiceRoute::drawVehicle(double seconds) const {
     glPopMatrix();
 }
 
+void ServiceRoute::drawQueueMarking() const {
+    const auto p = curves_[2][0], forward = tangent(curves_[2],0);
+    glPushMatrix();
+    glTranslatef(p.x,.052f,p.y);
+    glRotatef(glm::degrees(std::atan2(forward.x,forward.y)),0,1,0);
+    constexpr Color paint{.96f,.72f,.28f};
+    paving(0,0,2.05f,2.62f,.14f,paint);
+    for (float x : {-1.25f,1.25f}) {
+        for (float z : {-1.60f,-.58f,.44f,1.46f})
+            paving(x,0,z,.11f,.62f,paint);
+    }
+    glPopMatrix();
+}
+
 void ServiceRoute::drawGuide() const {
     glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_LINE_BIT | GL_POINT_BIT);
     glDisable(GL_LIGHTING);

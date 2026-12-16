@@ -794,6 +794,7 @@ public:
         scenery_ = glGenLists(1);
         glNewList(scenery_, GL_COMPILE);
         terrain(ctx);
+        route_.drawQueueMarking();
         canopy(ctx);
         wash_.build(ctx);
         gateBase(ctx, washGate);
