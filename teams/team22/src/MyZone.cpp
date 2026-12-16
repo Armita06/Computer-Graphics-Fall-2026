@@ -836,6 +836,7 @@ public:
         ev_ = EvCycle::at(seconds_);
         tanker_ = TankerCycle::at(seconds_);
         refuel_ = RefuelPose::at(seconds_);
+        shop_ = ShopCycle::at(seconds_);
         if (toggleRoute_) {
             showRoute_ = !showRoute_;
             toggleRoute_ = false;
@@ -855,6 +856,7 @@ public:
         ev_ = EvCycle::at(0);
         tanker_ = TankerCycle::at(0);
         refuel_ = RefuelPose::at(0);
+        shop_ = ShopCycle::at(0);
         wash_.reset();
         route_.reset();
     }
@@ -876,6 +878,7 @@ public:
         barrier(deliveryGate, tanker_.gate);
         drawRefueling(-6.f, fuelDepth + 3.6f, refuel_);
         drawFuelMeter(-6.f, fuelDepth + 3.6f, refuel_);
+        drawShopCycle(shop_);
     }
 
 private:
@@ -888,6 +891,7 @@ private:
     EvCycle ev_=EvCycle::at(0);
     TankerCycle tanker_=TankerCycle::at(0);
     RefuelPose refuel_ = RefuelPose::at(0);
+    ShopCycle shop_ = ShopCycle::at(0);
     bool toggleBarrier_ = false, showRoute_ = false, toggleRoute_ = false;
 };
 }  // namespace team22

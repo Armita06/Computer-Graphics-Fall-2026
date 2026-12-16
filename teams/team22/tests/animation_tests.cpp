@@ -6,6 +6,7 @@
 #include "WashPose.h"
 #include "RefuelMotion.h"
 #include "ServiceCycles.h"
+#include "ShopCycle.h"
 #include <cassert>
 #include <iostream>
 #include <limits>
@@ -192,7 +193,38 @@ void serviceCycles() {
     }
     assert(near(TankerCycle::at(36).z,TankerCycle::approachZ));
 }
+void shopCycle() {
+    const auto a=ShopCycle::at(0);
+    assert(glm::length(a.box-ShopCycle::shelfBox)<.001f);
+    assert(glm::length(a.bottle-ShopCycle::shelfBottle)<.001f);
+    assert(!a.paid && !a.cardVisible);
+    const auto selected=ShopCycle::at(15);
+    assert(glm::length(selected.box-selected.left-glm::vec3(.105f,0,0))<.001f);
+    assert(glm::length(selected.bottle-selected.right-glm::vec3(.085f,0,0))<.001f);
+    const auto pay=ShopCycle::at(24.5);
+    assert(pay.processing && pay.cardVisible && !pay.paid);
+    assert(glm::length(pay.card-ShopCycle::terminal)<.025f);
+    assert(glm::length(pay.box-ShopCycle::counterBox)<.001f);
+    assert(glm::length(pay.bottle-ShopCycle::counterBottle)<.001f);
+    assert(ShopCycle::at(26).paid);
+    const auto leave=ShopCycle::at(35);
+    assert(glm::length(leave.box-leave.left-glm::vec3(.105f,0,0))<.001f);
+    assert(glm::length(leave.bottle-leave.right-glm::vec3(.085f,0,0))<.001f);
+    for(double t=0;t<42.99;t+=.01) {
+        const auto p=ShopCycle::at(t),q=ShopCycle::at(t+.01);
+        assert(glm::length(p.body-q.body)<.032f);
+        assert(glm::length(p.box-q.box)<.06f && glm::length(p.bottle-q.bottle)<.06f);
+        const float h=glm::radians(p.yaw);
+        for(float side:{-1.f,1.f}) {
+            const auto v=(side<0?p.left:p.right)-p.body;
+            const glm::vec3 local{std::cos(h)*v.x-std::sin(h)*v.z,v.y,std::sin(h)*v.x+std::cos(h)*v.z};
+            assert(glm::length(local-glm::vec3(side*.17f,1.17f,0))<.75f);
+        }
+    }
+    const auto reset=ShopCycle::at(43);
+    assert(glm::length(reset.body-a.body)<.001f && glm::length(reset.box-a.box)<.001f);
+}
 int main() {
-    easingAndBarrier(); route(); shutter(); water(); washPose(); refueling(); serviceCycles();
+    easingAndBarrier(); route(); shutter(); water(); washPose(); refueling(); serviceCycles(); shopCycle();
     std::cout<<"phase 2 CPU regression checks: PASS\n";
 }
