@@ -42,9 +42,31 @@ ServiceRoute::ServiceRoute() {
 }
 
 void ServiceRoute::drawVehicle(double seconds) const {
-    const float wheelDegrees = float(std::fmod(seconds * speedMetersPerSecond / wheelRadius * 180.0 / 3.141592653589793, 360.0));
-    const float wrapped = float(std::fmod(seconds * speedMetersPerSecond, meters_.back()));
-    const float traveled = wrapped < meters_.back() ? wrapped : 0.f;
+    constexpr float rampSeconds = 1.6f, waitSeconds = 3.f;
+    constexpr float rampMeters = speedMetersPerSecond * rampSeconds / 2;
+    const float queueMeters = meters_[2*samples];
+    const float slowAt = (queueMeters-rampMeters) / speedMetersPerSecond;
+    const float stopAt = slowAt + rampSeconds;
+    const float leaveAt = stopAt + waitSeconds;
+    const float cycle = meters_.back()/speedMetersPerSecond + rampSeconds + waitSeconds;
+    const float time = float(std::fmod(seconds, cycle));
+    float traveled;
+    if (time < slowAt) {
+        traveled = time * speedMetersPerSecond;
+    } else if (time < stopAt) {
+        const float u = (time-slowAt)/rampSeconds;
+        traveled = queueMeters - rampMeters*(1-u)*(1-u);
+    } else if (time < leaveAt) {
+        traveled = queueMeters;
+    } else if (time < leaveAt + rampSeconds) {
+        const float u = (time-leaveAt)/rampSeconds;
+        traveled = queueMeters + rampMeters*u*u;
+    } else {
+        traveled = queueMeters + rampMeters + (time-leaveAt-rampSeconds)*speedMetersPerSecond;
+    }
+    const double totalMeters = std::floor(seconds/cycle)*meters_.back() + traveled;
+    const float wheelDegrees = glm::degrees(float(std::fmod(totalMeters/wheelRadius, 6.283185307179586)));
+    traveled = std::min(traveled, std::nextafter(meters_.back(),0.f));
     const auto it = std::upper_bound(meters_.begin(), meters_.end(), traveled);
     const int j = int(it - meters_.begin()) - 1;
     const float fraction = (traveled-meters_[j]) / (meters_[j+1]-meters_[j]);
