@@ -5,6 +5,8 @@
 #include "PersianSign.h"
 #include "ServiceBuilding.h"
 #include "SiteDetails.h"
+#include "ServiceRoute.h"
+#include "WashStation.h"
 
 #include <algorithm>
 #include <array>
@@ -785,6 +787,7 @@ public:
         glNewList(scenery_, GL_COMPILE);
         terrain(ctx);
         canopy(ctx);
+        wash_.build(ctx);
         buildStaffFacilities(ctx, -6.f, fuelDepth + 3.6f);
         buildTankerBay(ctx);
         drawWaterTank(ctx, -27.65f, -31.4f);
@@ -793,19 +796,56 @@ public:
         connectedChargingCable();
         buildWaitingTerrace(ctx);
         buildServiceBuilding(ctx);
-        barrier(11, 0, 61);
-        barrier(21, 180, 51);
         sign();
         drawServiceGlazing();
         glEndList();
+        reset();
+    }
+
+    void update(const citylab::Frame& frame) override {
+        seconds_ += frame.dt;
+        wash_.update(frame.dt);
+        if (toggleBarrier_) {
+            targetOpen_ = !targetOpen_;
+            barrierStart_ = barrierAngle_;
+            barrierElapsed_ = 0;
+            toggleBarrier_ = false;
+        }
+        barrierElapsed_ += frame.dt;
+        const float target = targetOpen_ ? 76.f : 14.f;
+        barrierAngle_ = glm::mix(barrierStart_, target, eased(barrierElapsed_ / 2.2f));
+    }
+
+    void reset() override {
+        seconds_ = 0;
+        barrierAngle_ = barrierStart_ = 14.f;
+        barrierElapsed_ = 0;
+        targetOpen_ = showRoute_ = toggleBarrier_ = false;
+        wash_.reset();
+    }
+
+    void onKey(int key) override {
+        if (key == 'b') toggleBarrier_ = !toggleBarrier_;
+        if (key == 'p') showRoute_ = !showRoute_;
     }
 
     void draw(const citylab::Context&) const override {
         glCallList(scenery_);
+        route_.drawVehicle(seconds_);
+        if (showRoute_) route_.drawGuide();
+        wash_.draw(seconds_);
+        barrier(11, 0, barrierAngle_);
+        const float period = float(std::fmod(seconds_, 12.0));
+        barrier(21, 180, 18.f + 53.f * eased(period / 2.5f) * (1-eased((period-6.f)/2.5f)));
     }
 
 private:
     GLuint scenery_ = 0;
+    ServiceRoute route_;
+    WashStation wash_;
+    double seconds_ = 0;
+    float barrierAngle_ = 14, barrierStart_ = 14, barrierElapsed_ = 0;
+    bool targetOpen_ = false, toggleBarrier_ = false, showRoute_ = false;
 };
 }  // namespace team22
 
