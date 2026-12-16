@@ -452,21 +452,29 @@ void connectedChargingCable() {
     }
 }
 
-// Stations stand on either side of the optional service lane.
-// The arm is centered at x=0 in its own frame, with the hinge at x=-2.4.
-void barrier(float x, float yaw, float angle) {
+struct ServiceGate {
+    float x, z, width;
+};
+constexpr ServiceGate washGate{-19.65f, 1.65f, 5.3f};
+constexpr ServiceGate deliveryGate{-31.17f, -7.65f, 7.04f};
+
+void gateBase(Context& ctx, ServiceGate gate) {
+    for (float x : {gate.x, gate.x + gate.width}) {
+        block(x, .54f, gate.z, .34f, 1.08f, .38f, ink);
+        block(x, 1.025f, gate.z, .36f, .105f, .40f, amber);
+        ctx.addCollider({x-.17f, 0, gate.z-.19f}, {x+.17f, 1.08f, gate.z+.19f});
+    }
+    paving(gate.x+gate.width/2,.045f,gate.z+.48f,gate.width-.42f,.16f,white);
+}
+
+void barrier(ServiceGate gate, float angle) {
     glPushMatrix();
-    glTranslatef(x, 0, -35);
-    glRotatef(yaw, 0, 1, 0);
-    block(0, .6f, 0, .34f, 1.2f, .42f, ink);
-    glTranslatef(2.4f, 1.05f, 0);
-    const glm::vec3 pivot{-2.4f, 0, .16f};
-    glTranslatef(pivot.x, pivot.y, pivot.z);      // T(p)
-    glRotatef(angle, 0, 0, 1);                   // R
-    glTranslatef(-pivot.x, -pivot.y, -pivot.z);   // T(-p)
-    block(0, 0, .16f, 4.8f, .12f, .16f, white);
-    for (float offset : {.7f, 1.8f, 2.9f, 4.f})
-        block(offset - 2.4f, 0, .16f, .52f, .128f, .168f, amber);
+    // Translate to the hinge, rotate, then offset the arm from its center.
+    glTranslatef(gate.x, 1.05f, gate.z);
+    glRotatef(angle, 0, 0, 1);
+    block(gate.width/2, 0, 0, gate.width, .12f, .15f, white);
+    for (int i = 1; i <= 5; ++i)
+        block(gate.width*i/6, 0, 0, .47f, .129f, .159f, amber);
     glPopMatrix();
 }
 
@@ -788,6 +796,8 @@ public:
         terrain(ctx);
         canopy(ctx);
         wash_.build(ctx);
+        gateBase(ctx, washGate);
+        gateBase(ctx, deliveryGate);
         buildStaffFacilities(ctx, -6.f, fuelDepth + 3.6f);
         buildTankerBay(ctx);
         drawWaterTank(ctx, -27.65f, -31.4f);
@@ -812,13 +822,13 @@ public:
             toggleBarrier_ = false;
         }
         barrierElapsed_ += frame.dt;
-        const float target = targetOpen_ ? 76.f : 14.f;
+        const float target = targetOpen_ ? 78.f : 0.f;
         barrierAngle_ = glm::mix(barrierStart_, target, eased(barrierElapsed_ / 2.2f));
     }
 
     void reset() override {
         seconds_ = 0;
-        barrierAngle_ = barrierStart_ = 14.f;
+        barrierAngle_ = barrierStart_ = 0.f;
         barrierElapsed_ = 0;
         targetOpen_ = showRoute_ = toggleBarrier_ = false;
         wash_.reset();
@@ -834,9 +844,12 @@ public:
         route_.drawVehicle(seconds_);
         if (showRoute_) route_.drawGuide();
         wash_.draw(seconds_);
-        barrier(11, 0, barrierAngle_);
+        barrier(washGate, barrierAngle_);
         const float period = float(std::fmod(seconds_, 12.0));
-        barrier(21, 180, 18.f + 53.f * eased(period / 2.5f) * (1-eased((period-6.f)/2.5f)));
+        barrier(deliveryGate, 77.f * eased(period / 2.5f) * (1-eased((period-6.f)/2.5f)));
+        const float refuelPhase = float(std::fmod(seconds_, 11.0));
+        drawRefueling(-6.f, fuelDepth + 3.6f,
+                      eased((refuelPhase - .7f) / 1.7f) * (1-eased((refuelPhase - 7.5f) / 1.7f)));
     }
 
 private:
@@ -844,7 +857,7 @@ private:
     ServiceRoute route_;
     WashStation wash_;
     double seconds_ = 0;
-    float barrierAngle_ = 14, barrierStart_ = 14, barrierElapsed_ = 0;
+    float barrierAngle_ = 0, barrierStart_ = 0, barrierElapsed_ = 0;
     bool targetOpen_ = false, toggleBarrier_ = false, showRoute_ = false;
 };
 }  // namespace team22
