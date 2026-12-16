@@ -394,6 +394,21 @@ void chargingShelter() {
     glPopMatrix();
 }
 
+// A travelling energy indicator on the occupied charger's display.
+void drawChargingFlow(float phase) {
+    constexpr Color dark{.06f,.16f,.19f}, active{.35f,1.f,.62f};
+    const float z = chargeDepth - 23.8f + .333f;
+    const float y = .14f + 1.18f;
+    // The thin track fits below the existing EV lettering.
+    block(chargeCarX,y,z,.30f,.045f,.008f,dark);
+    for (int i=0; i<3; ++i) {
+        const float u = phase - i/3.f;
+        const float strength = .5f + .5f*std::cos(u*6.28318530718f);
+        drawing::luminousPanel(chargeCarX+(i-1)*.095f,y,z+.008f,
+                               .025f+.050f*strength,.027f,.009f,active);
+    }
+}
+
 void connectedChargingCable() {
     constexpr float portZ = chargeCarZ - 1.34f;
     block(chargeCarX + .928f, .758f, portZ, .044f, .121f, .142f, ink);
@@ -819,6 +834,7 @@ public:
         const float dt = std::isfinite(frame.dt) ? std::max(0.f, frame.dt) : 0.f;
         seconds_ += dt;
         route_.update(seconds_);
+        chargePhase_ = float(std::fmod(seconds_, 1.8) / 1.8);
         wash_.update(dt);
         deliveryAngle_ = 77.f * repeatingEase(seconds_, 12.f, 0.f, 2.5f, 6.f);
         refuelReach_ = repeatingEase(seconds_, 11.f, .7f, 1.7f, 7.5f);
@@ -837,7 +853,7 @@ public:
         seconds_ = 0;
         barrierMotion_.reset();
         showRoute_ = toggleBarrier_ = toggleRoute_ = false;
-        deliveryAngle_ = refuelReach_ = 0;
+        deliveryAngle_ = refuelReach_ = chargePhase_ = 0;
         wash_.reset();
         route_.reset();
     }
@@ -850,6 +866,7 @@ public:
     void draw(const citylab::Context&) const override {
         glCallList(scenery_);
         route_.drawVehicle();
+        drawChargingFlow(chargePhase_);
         if (showRoute_) route_.drawGuide();
         wash_.draw(seconds_);
         barrier(washGate, barrierMotion_.angle());
@@ -863,7 +880,7 @@ private:
     WashStation wash_;
     double seconds_ = 0;
     BarrierMotion barrierMotion_;
-    float deliveryAngle_ = 0, refuelReach_ = 0;
+    float deliveryAngle_ = 0, refuelReach_ = 0, chargePhase_ = 0;
     bool toggleBarrier_ = false, showRoute_ = false, toggleRoute_ = false;
 };
 }  // namespace team22
