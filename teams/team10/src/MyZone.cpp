@@ -557,6 +557,185 @@ void drawRightCafeBuilding(float centerZ, float yawDeg, int cafeStyle, Color3 wa
     glPopMatrix();  // End Level 1 (Building Root)
 }
 
+constexpr float kEaseDurationSec = 1.4f;
+constexpr float kDoorTargetDeg = 90.0f;
+constexpr float kAwningMaxDeg = 52.0f;
+constexpr float kAwningPeriodSec = 3.0f;
+constexpr float kMastSwingAmpDeg = 36.0f;
+constexpr float kMastSwingSpeedRad = 1.4f;
+constexpr float kArmTiltAmpDeg = 42.0f;
+constexpr float kArmTiltSpeedRad = 2.1f;
+constexpr float kPathSpeedSegPerSec = 0.12f;
+constexpr int kSparkCount = 140;
+
+float easeInOutCubicSmooth(float u) {
+    const float c = std::clamp(u, 0.0f, 1.0f);
+    return c * c * (3.0f - 2.0f * c);
+}
+
+struct CubicBezierSeg {
+    glm::vec3 p0;
+    glm::vec3 p1;
+    glm::vec3 p2;
+    glm::vec3 p3;
+};
+
+glm::vec3 evalBezierPoint(const CubicBezierSeg& s, float t) {
+    const float u = 1.0f - t;
+    const float uu = u * u;
+    const float tt = t * t;
+    return (uu * u) * s.p0 +
+           (3.0f * uu * t) * s.p1 +
+           (3.0f * u * tt) * s.p2 +
+           (tt * t) * s.p3;
+}
+
+glm::vec3 evalBezierTangent(const CubicBezierSeg& s, float t) {
+    const float u = 1.0f - t;
+    return 3.0f * u * u * (s.p1 - s.p0) +
+           6.0f * u * t * (s.p2 - s.p1) +
+           3.0f * t * t * (s.p3 - s.p2);
+}
+
+struct RightPhase2State {
+    // 1. Key-triggered eased right door angle (0..90 deg around hinge)
+    bool rightDoorOpen{false};
+    float rightDoorAngle{0.0f};
+    float doorStartAngle{0.0f};
+    float doorTargetAngle{0.0f};
+    float doorElapsed{kEaseDurationSec};
+
+    // 2. Time-driven eased awning oscillation (0..52 deg around awning hinge)
+    float elapsedTime{0.0f};
+    float awningAngle{18.0f};
+
+    // 3. 3-level articulated crane joints
+    float mastYawDeg{0.0f};
+    float armPitchDeg{0.0f};
+
+    // 4. 3-segment C1 cubic Bezier path (>30 m)
+    std::vector<CubicBezierSeg> path;
+    float pathU{0.0f};
+    bool showPathDebug{true};
+
+    // 5. Euler particle system (140 campfire sparks)
+    struct Spark {
+        glm::vec3 pos{15.1f, 0.50f, 0.0f};
+        glm::vec3 vel{0.0f, 2.0f, 0.0f};
+        float age{0.0f};
+        float maxAge{1.5f};
+        float baseSize{0.12f};
+    };
+    std::vector<Spark> sparks;
+    uint32_t rng{20261216u};
+
+    void respawnSpark(Spark& sp) {
+        const float theta = randFloat(rng, 0.0f, 2.0f * kPi);
+        const float radial = randFloat(rng, 0.25f, 1.15f);
+        sp.pos = glm::vec3(15.1f + randFloat(rng, -0.35f, 0.35f),
+                           0.50f,
+                           randFloat(rng, -0.35f, 0.35f));
+        sp.vel = glm::vec3(std::cos(theta) * radial,
+                           randFloat(rng, 2.5f, 4.6f),
+                           std::sin(theta) * radial);
+        sp.age = 0.0f;
+        sp.maxAge = randFloat(rng, 0.9f, 2.1f);
+        sp.baseSize = randFloat(rng, 0.09f, 0.17f);
+    }
+
+    void initPath() {
+        CubicBezierSeg s0{
+            {11.0f, 0.12f,  36.0f},
+            {11.0f, 0.12f,  24.0f},
+            { 8.5f, 0.12f,  14.0f},
+            { 9.5f, 0.12f,   4.0f},
+        };
+        // C1 joint 1: Q1 = 2*P3 - P2 = (10.5, 0.12, -6.0)
+        CubicBezierSeg s1{
+            s0.p3,
+            2.0f * s0.p3 - s0.p2,
+            {12.0f, 0.12f, -14.0f},
+            {10.0f, 0.12f, -24.0f},
+        };
+        // C1 joint 2: R1 = 2*Q3 - Q2 = (8.0, 0.12, -34.0)
+        CubicBezierSeg s2{
+            s1.p3,
+            2.0f * s1.p3 - s1.p2,
+            {11.5f, 0.12f, -40.0f},
+            {12.5f, 0.12f, -44.0f},
+        };
+        path = {s0, s1, s2};
+    }
+
+    void reset() {
+        rightDoorOpen = false;
+        rightDoorAngle = 0.0f;
+        doorStartAngle = 0.0f;
+        doorTargetAngle = 0.0f;
+        doorElapsed = kEaseDurationSec;
+        elapsedTime = 0.0f;
+        awningAngle = 18.0f;
+        mastYawDeg = 0.0f;
+        armPitchDeg = 0.0f;
+        pathU = 0.0f;
+        showPathDebug = true;
+        rng = 20261216u;
+        sparks.assign(kSparkCount, Spark{});
+        for (auto& sp : sparks) {
+            respawnSpark(sp);
+            sp.age = randFloat(rng, 0.0f, sp.maxAge);
+        }
+    }
+
+    void toggleRightDoor() {
+        rightDoorOpen = !rightDoorOpen;
+        doorStartAngle = rightDoorAngle;  // Smooth restart from current angle
+        doorTargetAngle = rightDoorOpen ? kDoorTargetDeg : 0.0f;
+        doorElapsed = 0.0f;
+    }
+
+    void update(float dt) {
+        if (dt <= 0.0f) return;
+        elapsedTime += dt;
+
+        // Key-triggered eased door
+        if (doorElapsed < kEaseDurationSec) {
+            doorElapsed = std::min(kEaseDurationSec, doorElapsed + dt);
+            const float u = doorElapsed / kEaseDurationSec;
+            rightDoorAngle = doorStartAngle +
+                             (doorTargetAngle - doorStartAngle) * easeInOutCubicSmooth(u);
+        }
+
+        // Time-driven eased awning oscillation
+        const float phase = std::fmod(elapsedTime, kAwningPeriodSec) / kAwningPeriodSec;
+        const float tri = (phase < 0.5f) ? (phase * 2.0f) : ((1.0f - phase) * 2.0f);
+        awningAngle = kAwningMaxDeg * easeInOutCubicSmooth(tri);
+
+        // 3-level hierarchy joints
+        mastYawDeg = kMastSwingAmpDeg * std::sin(kMastSwingSpeedRad * elapsedTime);
+        armPitchDeg = kArmTiltAmpDeg * std::sin(kArmTiltSpeedRad * elapsedTime);
+
+        // Bezier path progress
+        if (!path.empty()) {
+            pathU = std::fmod(pathU + kPathSpeedSegPerSec * dt, static_cast<float>(path.size()));
+        }
+
+        // Euler particle update (gravity + wind + drag)
+        const glm::vec3 gravity(0.0f, -4.8f, 0.0f);
+        const glm::vec3 wind(0.65f, 0.0f, -0.35f);
+        constexpr float kDrag = 0.45f;
+        for (auto& sp : sparks) {
+            sp.age += dt;
+            if (sp.age >= sp.maxAge) {
+                respawnSpark(sp);
+                continue;
+            }
+            const glm::vec3 accel = gravity + wind - kDrag * sp.vel;
+            sp.vel += accel * dt;
+            sp.pos += sp.vel * dt;
+        }
+    }
+};
 }  // namespace
 
 class MyZone final : public citylab::Zone {
