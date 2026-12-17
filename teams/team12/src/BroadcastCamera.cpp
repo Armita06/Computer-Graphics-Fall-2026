@@ -1,7 +1,8 @@
 #include "BroadcastCamera.h"
 
 #include <cmath>
-#include <glm/gtc/constants.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/type_ptr.hpp>
 
 namespace team12 {
 namespace {
@@ -11,6 +12,12 @@ constexpr glm::vec3 orange{0.97f, 0.49f, 0.075f};
 constexpr glm::vec3 aluminum{0.68f, 0.71f, 0.74f};
 constexpr float hingeHeight = 1.26f;
 constexpr float boomLength = 4.35f;
+constexpr glm::vec3 headPivot{boomLength, -0.40f, 0.0f};
+constexpr glm::vec3 up{0.0f, 1.0f, 0.0f};
+constexpr float nearDistance = 20.0f;
+constexpr float farDistance = 48.0f;
+constexpr float lowLiftDegrees = 6.0f;
+constexpr float highLiftDegrees = 46.0f;
 
 void drawBase() {
     drawBox({0.0f, 0.12f, 0.0f}, {1.86f, 0.24f, 1.45f}, dark);
@@ -35,19 +42,19 @@ void drawBoom() {
         drawBox({x, 0.10f, 0.0f}, {0.13f, 0.24f, 0.17f}, dark);
     }
     drawBox({-1.10f, -0.07f, 0.0f}, {0.58f, 0.53f, 0.55f}, dark);
+    drawBox({boomLength, -0.20f, 0.0f}, {0.29f, 0.40f, 0.36f}, aluminum);
 }
 
 void drawHead() {
-    drawBox({0.0f, -0.14f, 0.0f}, {0.29f, 0.32f, 0.36f}, aluminum);
-    drawBox({0.0f, -0.42f, -0.04f}, {0.74f, 0.34f, 0.48f}, dark);
-    drawBox({0.47f, -0.44f, -0.04f}, {0.32f, 0.27f, 0.32f}, dark);
-    drawBox({0.638f, -0.44f, -0.04f}, {0.018f, 0.19f, 0.21f}, {0.16f, 0.57f, 0.73f});
-    drawBox({-0.18f, -0.19f, -0.06f}, {0.16f, 0.12f, 0.16f}, {1.0f, 0.14f, 0.14f});
+    drawBox({0.0f, 0.0f, 0.0f}, {0.74f, 0.34f, 0.48f}, dark);
+    drawBox({0.47f, 0.0f, 0.0f}, {0.32f, 0.27f, 0.32f}, dark);
+    drawBox({0.638f, 0.0f, 0.0f}, {0.018f, 0.19f, 0.21f}, {0.16f, 0.57f, 0.73f});
+    drawBox({-0.18f, 0.22f, 0.06f}, {0.16f, 0.12f, 0.16f}, {1.0f, 0.14f, 0.14f});
 }
 
 }  // namespace
 
-void BroadcastCamera::init(const StadiumLayout& layout) {
+void BroadcastCamera::init(const StadiumLayout& layout, glm::vec3 ballPosition) {
     scale_ = layout.pitch.size.x / 70.0f;
     const float z = layout.pitch.center.y + layout.pitch.size.y * 0.5f
                     + layout.sidelineClearance + 4.75f * scale_;
@@ -56,14 +63,34 @@ void BroadcastCamera::init(const StadiumLayout& layout) {
     turretList_.compile(drawTurret);
     boomList_.compile(drawBoom);
     headList_.compile(drawHead);
-    reset();
+    update(ballPosition);
 }
 
-void BroadcastCamera::update(double time) {
-    constexpr double turn = glm::two_pi<double>();
-    turretYaw_ = 22.0f * static_cast<float>(std::sin(turn * time / 13.0));
-    boomLift_ = 23.0f + 20.0f * static_cast<float>(std::sin(turn * time / 9.0 + 0.44));
-    headPan_ = 84.0f + 27.0f * static_cast<float>(std::sin(turn * time / 6.5 + 0.83));
+void BroadcastCamera::update(glm::vec3 ballPosition) {
+    const auto offset = ballPosition - origin_;
+    const float yaw = std::atan2(-offset.z, offset.x);
+    const float distance = std::hypot(offset.x, offset.z) / scale_;
+    const float heightBlend = glm::smoothstep(nearDistance, farDistance, distance);
+    const float lift = glm::radians(glm::mix(lowLiftDegrees, highLiftDegrees, heightBlend));
+    turret_ = glm::rotate(glm::mat4{1.0f}, yaw, up);
+    boom_ = glm::rotate(glm::translate(glm::mat4{1.0f}, glm::vec3{0.0f, hingeHeight, 0.0f}),
+                        lift, glm::vec3{0.0f, 0.0f, 1.0f});
+
+    const auto parent = lensParentFrame();
+    const auto toLocal = glm::transpose(glm::mat3(parent));
+    const auto forward = glm::normalize(toLocal * (ballPosition - glm::vec3(parent[3])));
+    const auto right = glm::normalize(glm::cross(forward, toLocal * up));
+    const auto headUp = glm::cross(right, forward);
+    head_ = {glm::vec4{forward, 0.0f}, glm::vec4{headUp, 0.0f}, glm::vec4{right, 0.0f}, glm::vec4{0, 0, 0, 1}};
+}
+
+glm::mat4 BroadcastCamera::lensParentFrame() const {
+    const auto base = glm::scale(glm::translate(glm::mat4{1.0f}, origin_), glm::vec3{scale_});
+    return glm::translate(base * turret_ * boom_, headPivot);
+}
+
+glm::mat4 BroadcastCamera::lensFrame() const {
+    return lensParentFrame() * head_;
 }
 
 void BroadcastCamera::draw() const {
@@ -73,18 +100,16 @@ void BroadcastCamera::draw() const {
     baseList_.draw(drawBase);
 
     const ScopedMatrix turret;
-    glRotatef(turretYaw_, 0.0f, 1.0f, 0.0f);
+    glMultMatrixf(glm::value_ptr(turret_));
     turretList_.draw(drawTurret);
 
     const ScopedMatrix boom;
-    glTranslatef(0.0f, hingeHeight, 0.0f);
-    glRotatef(boomLift_, 0.0f, 0.0f, 1.0f);
+    glMultMatrixf(glm::value_ptr(boom_));
     boomList_.draw(drawBoom);
 
     const ScopedMatrix head;
-    glTranslatef(boomLength, 0.0f, 0.0f);
-    glRotatef(headPan_, 0.0f, 1.0f, 0.0f);
-    glRotatef(-16.0f, 0.0f, 0.0f, 1.0f);
+    glTranslatef(headPivot.x, headPivot.y, headPivot.z);
+    glMultMatrixf(glm::value_ptr(head_));
     headList_.draw(drawHead);
 }
 

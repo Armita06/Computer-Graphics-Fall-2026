@@ -48,10 +48,11 @@ public:
         grounds_ = makeGrounds(layout_, ctx);
         facilities_ = makeFacilities(layout_, ctx);
         animatedFacilities_.init(ctx, layout_);
-        crane_.init(layout_);
         flags_.init(layout_);
         match_.init(layout_, pitch_);
-        spidercam_.init(layout_, match_.ballPosition());
+        const auto ball = pitchPointInStadium(layout_, match_.ballPosition());
+        crane_.init(layout_, ball);
+        spidercam_.init(layout_, ball);
         fountain_.init(layout_, ctx);
         floodlight_ = {0.0f, layout_.roofHeight - 3.0f, layout_.innerSize.y * 0.45f};
 
@@ -68,10 +69,11 @@ public:
 
     void update(const citylab::Frame& frame) override {
         animatedFacilities_.update(frame, commands_.shutter, commands_.admit, commands_.vehicle);
-        crane_.update(frame.time);
         flags_.update(frame.time);
         const auto goal = match_.update(frame.dt, commands_.shot);
-        spidercam_.update(frame.time, match_.ballPosition());
+        const auto ball = pitchPointInStadium(layout_, match_.ballPosition());
+        crane_.update(ball);
+        spidercam_.update(frame.dt, ball, commands_.cruise);
         celebration_.update(frame.dt, goal);
         const bool scored = goal.scorer != Scorer::None;
         if (scored) updateScoreboard(roof_, celebration_, score_, announcement_);
@@ -84,10 +86,11 @@ public:
         commands_ = {};
         showCurve_ = false;
         animatedFacilities_.reset();
-        crane_.reset();
         flags_.reset();
         match_.reset();
-        spidercam_.reset(match_.ballPosition());
+        const auto ball = pitchPointInStadium(layout_, match_.ballPosition());
+        crane_.update(ball);
+        spidercam_.reset(ball);
         celebration_ = {};
         updateScoreboard(roof_, celebration_, score_, announcement_);
         fountain_.reset();
@@ -97,6 +100,7 @@ public:
         switch (key) {
             case 't': commands_.shutter = !commands_.shutter; break;
             case 'p': commands_.curve = !commands_.curve; break;
+            case 'v': commands_.cruise = !commands_.cruise; break;
             case 'g': commands_.admit = true; break;
             case 'b': commands_.shot = Shot::Bayern; break;
             case 'n': commands_.shot = Shot::Barcelona; break;
@@ -143,6 +147,7 @@ private:
     struct Commands {
         bool shutter = false;
         bool curve = false;
+        bool cruise = false;
         bool admit = false;
         Shot shot = Shot::None;
         bool vehicle = false;

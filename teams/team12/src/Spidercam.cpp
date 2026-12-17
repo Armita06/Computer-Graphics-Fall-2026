@@ -3,13 +3,17 @@
 #include <algorithm>
 #include <cmath>
 #include <citylab/Shapes.h>
-#include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
 namespace team12 {
 namespace {
 
-constexpr float speed = 2.0f;
+constexpr float cruiseSpeed = 2.0f;           // Metres per second.
+constexpr float trackingSpeedLimit = 8.0f;   // Metres per second.
+constexpr float accelerationLimit = 7.0f;    // Metres per second squared.
+constexpr float turnSpeed = 240.0f;          // Degrees per second.
+constexpr float trackingGain = 1.25f;        // Inverse seconds.
+constexpr float headingSpeed = 0.075f;       // Metres per second.
 constexpr float lensPivotHeight = -0.45f;
 constexpr glm::vec3 graphite{0.12f, 0.15f, 0.18f};
 constexpr glm::vec3 yellow{1.0f, 0.66f, 0.09f};
@@ -42,9 +46,6 @@ void vertex(const glm::vec3& point) {
 
 void Spidercam::init(const StadiumLayout& layout, glm::vec3 ballPosition) {
     scale_ = layout.pitch.size.x / 70.0f;
-    pitchToStadium_ = glm::translate(glm::mat4{1.0f},
-                                    glm::vec3{layout.pitch.center.x, previewMarkingHeight, layout.pitch.center.y});
-    pitchToStadium_ = glm::rotate(pitchToStadium_, glm::radians(layout.pitchYawDegrees), glm::vec3{0, 1, 0});
     const float height = std::min(12.0f, layout.roofHeight - 3.0f);
     const auto point = [this, height](float x, float z) {
         return glm::vec3{x * scale_, height, z * scale_};
@@ -72,13 +73,42 @@ void Spidercam::init(const StadiumLayout& layout, glm::vec3 ballPosition) {
     reset(ballPosition);
 }
 
-void Spidercam::update(double time, glm::vec3 ballPosition) {
-    const auto pose = path_.atDistance(speed * time);
-    position_ = pose.position;
+void Spidercam::reset(glm::vec3 ballPosition) {
+    distance_ = path_.trackingDistance(ballPosition, path_.length() * 0.25);
+    velocity_ = 0.0f;
+    cruising_ = false;
+    forward_ = true;
+    const auto pose = path_.atDistance(distance_);
     yaw_ = glm::degrees(std::atan2(pose.tangent.x, pose.tangent.z));
+    aim(pose, ballPosition);
+}
+
+void Spidercam::update(float dt, glm::vec3 ballPosition, bool toggleCruise) {
+    if (toggleCruise) cruising_ = !cruising_;
+    float targetSpeed = cruiseSpeed;
+    if (!cruising_) {
+        const auto station = path_.trackingDistance(ballPosition, distance_);
+        targetSpeed = std::clamp(static_cast<float>(station - distance_) * trackingGain,
+                                 -trackingSpeedLimit, trackingSpeedLimit);
+    }
+    const float maxSpeedChange = accelerationLimit * dt;
+    const float oldVelocity = velocity_;
+    velocity_ += std::clamp(targetSpeed - velocity_, -maxSpeedChange, maxSpeedChange);
+    distance_ = std::remainder(distance_ + 0.5 * (oldVelocity + velocity_) * dt, path_.length());
+
+    const auto pose = path_.atDistance(distance_);
+    if (std::abs(velocity_) > headingSpeed) forward_ = velocity_ > 0.0f;
+    const auto tangent = forward_ ? pose.tangent : -pose.tangent;
+    const float heading = glm::degrees(std::atan2(tangent.x, tangent.z));
+    const float turn = std::remainder(heading - yaw_, 360.0f);
+    yaw_ = std::remainder(yaw_ + std::clamp(turn, -turnSpeed * dt, turnSpeed * dt), 360.0f);
+    aim(pose, ballPosition);
+}
+
+void Spidercam::aim(const BezierPath::Pose& pose, glm::vec3 target) {
+    position_ = pose.position;
 
     const glm::vec3 pivot = position_ + glm::vec3{0.0f, lensPivotHeight * scale_, 0.0f};
-    const auto target = glm::vec3(pitchToStadium_ * glm::vec4{ballPosition, 1.0f});
     const auto forward = glm::normalize(target - pivot);
     // Keep the gimbal's roll tied to the carrier. Its horizontal right axis can
     // be projected onto the lens plane even when the ball is directly below.

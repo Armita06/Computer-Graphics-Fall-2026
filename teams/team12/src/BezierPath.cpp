@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace team12 {
 
@@ -17,15 +18,40 @@ void BezierPath::build(const Waypoints& waypoints) {
 
     distances_[0] = 0.0f;
     auto previous = waypoints.front();
+    planSamples_[0] = {previous.x, previous.z};
     int index = 0;
     for (int i = 0; i < segmentCount; ++i) {
         for (int step = 1; step <= stepsPerSegment; ++step) {
             const auto point = position(i, static_cast<float>(step) / stepsPerSegment);
             distances_[index + 1] = distances_[index] + glm::length(point - previous);
+            planSamples_[index + 1] = {point.x, point.z};
             previous = point;
             ++index;
         }
     }
+}
+
+double BezierPath::trackingDistance(glm::vec3 target, double fromDistance) const {
+    constexpr int stride = 4;
+    constexpr double travelWeight = 0.12;
+    const glm::vec2 targetOnPlan{target.x, target.z};
+    double bestCost = std::numeric_limits<double>::infinity();
+    double bestDistance = fromDistance;
+    for (int i = 0; i + stride < sampleCount; i += stride) {
+        const auto start = planSamples_[i];
+        const auto chord = planSamples_[i + stride] - start;
+        const float u = std::clamp(glm::dot(targetOnPlan - start, chord) / glm::dot(chord, chord), 0.0f, 1.0f);
+        const float station = glm::mix(distances_[i], distances_[i + stride], u);
+        const auto error = targetOnPlan - (start + u * chord);
+        // Prefer useful nearby stations when the two sides of the loop see the ball equally well.
+        const double travel = std::remainder(station - fromDistance, length());
+        const double cost = glm::dot(error, error) + travelWeight * travel * travel;
+        if (cost < bestCost) {
+            bestCost = cost;
+            bestDistance = fromDistance + travel;
+        }
+    }
+    return bestDistance;
 }
 
 glm::vec3 BezierPath::position(int segment, float t) const {

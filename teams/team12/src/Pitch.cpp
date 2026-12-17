@@ -238,6 +238,15 @@ PitchScene makePitch(const StadiumLayout& layout) {
     return scene;
 }
 
+glm::vec3 pitchPointInStadium(const StadiumLayout& layout, glm::vec3 point) {
+    const float yaw = glm::radians(layout.pitchYawDegrees);
+    const float cosine = std::cos(yaw);
+    const float sine = std::sin(yaw);
+    return {layout.pitch.center.x + cosine * point.x + sine * point.z,
+            previewMarkingHeight + point.y,
+            layout.pitch.center.y - sine * point.x + cosine * point.z};
+}
+
 void applyPitchTransform(const StadiumLayout& layout) {
     glTranslatef(layout.pitch.center.x, previewMarkingHeight, layout.pitch.center.y);
     glRotatef(layout.pitchYawDegrees, 0.0f, 1.0f, 0.0f);

@@ -10,6 +10,7 @@
 #include "engine/VertexCount.h"
 #include "framework/PlatformWindow.h"
 #include "Celebration.h"
+#include "BroadcastCamera.h"
 #include "Roof.h"
 #include "Spidercam.h"
 
@@ -171,7 +172,7 @@ void checkAutomaticPlay(team12::MatchAnimation& match, float dt) {
             "automatic goals did not alternate teams");
 }
 
-void checkSpidercamTracking(team12::MatchAnimation& match, team12::StadiumLayout layout, float dt) {
+void checkCameraTracking(team12::MatchAnimation& match, team12::StadiumLayout layout, float dt) {
     // Exercise a different pitch frame so a pitch-local target cannot pass by accident.
     layout.pitch.center = {1.5f, -2.0f};
     layout.pitchYawDegrees = 24.0f;
@@ -180,34 +181,70 @@ void checkSpidercamTracking(team12::MatchAnimation& match, team12::StadiumLayout
     const glm::vec3 pitchRight{std::cos(yaw), 0.0f, -std::sin(yaw)};
     const glm::vec3 pitchForward{std::sin(yaw), 0.0f, std::cos(yaw)};
 
+    const auto targetInStadium = [&](glm::vec3 ball) {
+        const auto expected = pitchOffset + pitchRight * ball.x + pitchForward * ball.z + glm::vec3{0, ball.y, 0};
+        const auto target = team12::pitchPointInStadium(layout, ball);
+        require(glm::distance(expected, target) < .00001f, "ball target was transformed incorrectly");
+        return target;
+    };
+
     match.reset();
+    const auto kickoff = targetInStadium(match.ballPosition());
+    team12::BroadcastCamera crane;
     team12::Spidercam camera;
-    camera.init(layout, match.ballPosition());
+    crane.init(layout, kickoff);
+    camera.init(layout, kickoff);
+    const auto initialCrane = crane.lensFrame();
     const auto initial = camera.lensFrame();
     auto last = glm::vec3(initial[3]);
-    const int steps = static_cast<int>(std::ceil(70.0f / dt));
+    const int steps = static_cast<int>(std::ceil(45.0f / dt));
     for (int i = 1; i <= steps; ++i) {
         match.update(dt, team12::Shot::None);
-        const auto ball = match.ballPosition();
-        camera.update(i * static_cast<double>(dt), ball);
+        const auto target = targetInStadium(match.ballPosition());
+        camera.update(dt, target);
+        crane.update(target);
         const auto& frame = camera.lensFrame();
+        const auto craneFrame = crane.lensFrame();
         const auto pivot = glm::vec3(frame[3]);
-        const auto target = pitchOffset + pitchRight * ball.x + pitchForward * ball.z + glm::vec3{0, ball.y, 0};
         require(glm::dot(glm::vec3(frame[2]), glm::normalize(target - pivot)) > .99999f,
                 "Spidercam lost the ball");
-        require(std::abs(glm::distance(pivot, last) / dt - 2.0f) < .035f,
-                "tracking altered the carrier speed");
+        const auto craneAim = glm::normalize(target - glm::vec3(craneFrame[3]));
+        require(glm::dot(glm::normalize(glm::vec3(craneFrame[0])), craneAim) > .99999f,
+                "the sideline camera lost the ball");
+        require(glm::distance(pivot, last) / dt < 8.08f, "Spidercam jumped while tracking");
         last = pivot;
     }
 
-    const auto offset = glm::vec3(initial[3]) - pitchOffset;
-    camera.update(0.0, {glm::dot(offset, pitchRight), match.ballPosition().y, glm::dot(offset, pitchForward)});
+    const int trackingSteps = static_cast<int>(std::ceil(9.0f / dt));
+    for (const float side : {1.0f, -1.0f}) {
+        const glm::vec3 goal{side * 35.0f, kickoff.y, 0.0f};
+        for (int i = 0; i < trackingSteps; ++i) camera.update(dt, goal);
+        require(camera.lensFrame()[3].x * side > 20.0f, "Spidercam did not move toward the active goal");
+    }
+
+    const int cruiseSteps = static_cast<int>(std::ceil(70.0f / dt));
+    last = glm::vec3(camera.lensFrame()[3]);
+    for (int i = 0; i < cruiseSteps; ++i) {
+        camera.update(dt, kickoff, i == 0);
+        const auto pivot = glm::vec3(camera.lensFrame()[3]);
+        if (i * dt > 2.0f) {
+            require(std::abs(glm::distance(pivot, last) / dt - 2.0f) < .035f,
+                    "Spidercam did not maintain 2 m/s in cruise mode");
+        }
+        last = pivot;
+    }
+
+    const auto pivot = glm::vec3(camera.lensFrame()[3]);
+    camera.update(0.0f, {pivot.x, kickoff.y, pivot.z});
     require(glm::vec3(camera.lensFrame()[2]).y < -.99999f &&
             std::abs(glm::length(glm::vec3(camera.lensFrame()[0])) - 1.0f) < .00001f,
             "Spidercam gimbal became unstable directly over the ball");
     match.reset();
-    camera.reset(match.ballPosition());
+    const auto resetTarget = targetInStadium(match.ballPosition());
+    camera.reset(resetTarget);
+    crane.update(resetTarget);
     require(camera.lensFrame() == initial, "Spidercam reset did not restore the kickoff view");
+    require(crane.lensFrame() == initialCrane, "sideline camera reset did not restore the kickoff view");
 }
 }  // namespace
 
@@ -243,11 +280,11 @@ int main() try {
         checkShotHandoff(match, dt, true);
         checkShotHandoff(match, dt, false);
         checkAutomaticPlay(match, dt);
-        checkSpidercamTracking(match, layout, dt);
+        checkCameraTracking(match, layout, dt);
     }
     std::cout << "Alternating goals, randomized passes, misses, midfield return, shot handoffs and reset pass"
                  " (dt=0.1 and 0.008 s)\n";
-    std::cout << "Spidercam tracks the ball at both timesteps while its carrier maintains 2 m/s\n";
+    std::cout << "Both cameras track the ball, Spidercam follows play and cruise holds 2 m/s at both timesteps\n";
 
     auto zone = factory();
     zone->init(ctx);
