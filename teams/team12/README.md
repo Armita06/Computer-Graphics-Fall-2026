@@ -115,7 +115,7 @@ Ahead of kickoff, the broadcast rig sweeps the sideline, the cable camera tracks
 | Eight moving elements in at least three areas, with one visible from the gate | Nine moving geometric elements and one particle system span the plaza, parking service lane and stadium. The flags face the street. See the element list below. |
 | Three nested frames and at least two simultaneously moving joints, each with a 30° range or 1 m travel | Four camera-crane frames with simultaneous 44°, 40° and 54° joint sweeps. [`BroadcastCamera::draw`](src/BroadcastCamera.cpp) |
 | Two eased movements at least one second long, one keyed and one timed, including a 45° off-center rotation | The keyed shutter travels 70° and the timed barrier travels 85°, both on two-second transitions. [`AnimatedFacilities::update`](src/AnimatedFacilities.cpp) |
-| Three or more cubic Bézier segments, length at least 30 m, C¹ at each join, tangent alignment and a debug key | Six closed cubic segments totaling 122.133 m, a camera aligned to the analytic derivative, and curve and control polygons on `p`. [`BezierPath::build`](src/BezierPath.cpp) and [`Spidercam::draw`](src/Spidercam.cpp) |
+| Three or more cubic Bézier segments, length at least 30 m, C¹ at each join, tangent alignment and a debug key | Six closed cubic segments totaling 122.133 m, a carrier aligned to the analytic derivative, and curve and control polygons on `p`. [`BezierPath::build`](src/BezierPath.cpp) and [`Spidercam::draw`](src/Spidercam.cpp) |
 | At least 100 simultaneous particles with Euler integration, gravity and another acceleration, random emission and age-dependent visuals | 160 continuously recycled droplets receive gravity and wind. Direction, speed and lifetime vary, and each droplet changes size and color as it ages. [`ParticleFountain`](src/Particles.cpp) |
 | Phase 1 integration, reset, code structure and CityLab compatibility | The fourth building, finished tunnel and fixed service-door pivot supplement the original stadium. F8 resets queued controls, moving poses, timers, fountain seed and debug display. [`StadiumZone`](src/MyZone.cpp) owns the lifecycle. |
 
@@ -124,13 +124,13 @@ Ahead of kickoff, the broadcast rig sweeps the sideline, the cable camera tracks
 | Element | Area and purpose | Motion and trigger |
 | --- | --- | --- |
 | Broadcast crane | Stadium sideline, operator framing | Nested yaw, boom lift and head pan. Runs continuously and the camera follows the boom's arc. |
-| Spidercam | Pitch overhead, tracking view | Closed cubic route at approximately 2 m/s, aligned to its motion. Runs continuously. `p` toggles its curve overlay. |
+| Spidercam | Pitch overhead, tracking the ball | The carrier runs continuously along a closed cubic route at approximately 2 m/s. Its gimbal aims at the ball through the passes, shot and return. `p` toggles the curve overlay. |
 | Ticket window shutter | Gate plaza, serving spectators | `t` eases between 0° and 70° about the hinge. Repeated presses reverse from the current angle. |
 | Parking barrier | Service lane, holding cart traffic | Timed 85° hinge swing. It opens in anticipation of the cart and closes after clearance. |
 | Maintenance cart | Operations Center, moving equipment | Scheduled service run or `m`. The cart eases into motion and rolls its wheels by signed travel distance divided by wheel radius. |
 | Entrance flags | Plaza frontage, showing wind | Four periodic cloth waves with a 2.45 s period and quarter-cycle phase offsets. The pole edge stays fixed. |
 | Turnstile | Side entrance, single admission | `g` advances the rotor 120° using four file-driven angle keys. |
-| Ball | Pitch, demonstrating a shot | Automatic or `b`. The ball spins on a rising arc, slows in the goal and rolls back to its mark after a pause. |
+| Ball | Pitch, demonstrating a buildup and shot | Automatic play alternates Bayern and Barcelona. The ball rolls through two eased zigzag passes in 1.35 s and 1.65 s, takes a 1.2 s shot on an arc, then returns to midfield over 6.5 s after settling. The pass positions vary between attacks. |
 | Goal net | Pitch, following the ball's impact | The central net deflects after contact while its supports stay fixed. |
 | Fountain | Plaza, matchday decoration | Gravity and wind move 160 droplets. The spray widens briefly after a goal. |
 
@@ -184,7 +184,7 @@ Both cubics evaluate to the same waypoint at each join. The two endpoint derivat
 
 For AB at `u=0.5`, the first de Casteljau level averages adjacent controls to `(−26,−5/3)`, `(−70/3,−35/6)` and `(−52/3,−55/6)`. The second gives `(−74/3,−3.75)` and `(−61/3,−7.5)`. Their midpoint is **(−22.5, 12, −5.625)**. The debug draw uses this independently computed coordinate for the pink marker.
 
-The camera's local +Z axis points forward. The yaw uses `atan2(B′.x, B′.z)`. A lookup table records cumulative chord lengths at 128 uniform Bézier parameter steps per segment. Each update wraps the requested distance `2t` around the total length, binary searches the table, and interpolates back to the local Bézier parameter. The resulting lap is about 61.066 s. A numerical comparison used the same lap duration for both methods and measured the distance between successive camera positions.
+The carrier's local +Z axis follows the curve tangent using `atan2(B′.x, B′.z)`. The camera head uses a separate frame whose +Z axis points from the lens pivot to the ball. Its right axis is projected from the carrier onto the lens plane, which keeps the gimbal stable when the ball is directly underneath. The zone samples the ball first so the lens tracks its current pose. A lookup table records cumulative chord lengths at 128 uniform Bézier parameter steps per segment. Each update wraps the requested distance `2t` around the total length, binary searches the table, and interpolates back to the local Bézier parameter. The resulting lap is about 61.066 s. A numerical comparison used the same lap duration for both methods and measured the distance between successive carrier positions.
 
 | Sample interval | Uniform Bézier parameter speed | Arc-length table speed |
 | --- | ---: | ---: |
@@ -247,7 +247,7 @@ The Phase 1 foundation, including each member's implemented components, is credi
 
 ## Entrance, facilities and goal celebration
 
-The redesign adds the gate-aligned Allianz Arena plaza, ticket court, furnished fan shop, a parking lot with nine parked vehicles and a seven-second goal celebration. The match demonstration starts automatically. Press **B** for Bayern or **N** for Barcelona while the ball is waiting for its next kick. **J**, **K** and **L** demonstrate a post hit, crossbar hit and wide shot. **F8** resets the demonstration and the scoreboard to 8-2.
+The redesign adds the gate-aligned Allianz Arena plaza, ticket court, furnished fan shop, a parking lot with nine parked vehicles and a seven-second goal celebration. The match demonstration alternates Bayern and Barcelona automatically. Press **B** or **N** to choose the next attack. **J**, **K** and **L** end the same buildup with a post hit, crossbar hit or wide shot. Each attack begins at midfield and uses two passes to opposite sides of the pitch before shooting. On the assigned plot the passes end 5–8 m and 5–7 m from the pitch centreline, at 22–34% and 62–72% of the distance from midfield to the goal line. The latest keypress during play is queued until the ball returns. **F8** resets the ball, team order, pass random seed, shot queue and scoreboard.
 
 [Implementation report, paired screenshots and verification](report/redesign/README.md)
 

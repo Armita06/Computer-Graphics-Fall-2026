@@ -3,11 +3,14 @@
 #include <algorithm>
 #include <cmath>
 #include <citylab/Shapes.h>
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/type_ptr.hpp>
 
 namespace team12 {
 namespace {
 
 constexpr float speed = 2.0f;
+constexpr float lensPivotHeight = -0.45f;
 constexpr glm::vec3 graphite{0.12f, 0.15f, 0.18f};
 constexpr glm::vec3 yellow{1.0f, 0.66f, 0.09f};
 constexpr glm::vec3 glass{0.13f, 0.55f, 0.72f};
@@ -15,10 +18,10 @@ constexpr glm::vec3 glass{0.13f, 0.55f, 0.72f};
 void drawBody() {
     drawBox({0.0f, 0.18f, 0.0f}, {0.92f, 0.16f, 0.66f}, yellow);
     drawBox({0.0f, -0.02f, 0.0f}, {0.62f, 0.35f, 0.60f}, graphite);
-    drawBox({0.0f, -0.28f, 0.02f}, {0.45f, 0.22f, 0.38f}, palette::steel);
-    const ScopedMatrix lens;
-    glTranslatef(0.0f, -0.28f, 0.15f);
-    glRotatef(23.0f, 1.0f, 0.0f, 0.0f);
+    drawBox({0.0f, -0.29f, 0.0f}, {0.45f, 0.33f, 0.38f}, palette::steel);
+}
+
+void drawLens() {
     drawBox({0.0f, 0.0f, 0.17f}, {0.39f, 0.30f, 0.22f}, graphite);
     drawBox({0.0f, 0.0f, 0.286f}, {0.24f, 0.18f, 0.02f}, glass);
 }
@@ -37,8 +40,11 @@ void vertex(const glm::vec3& point) {
 
 }  // namespace
 
-void Spidercam::init(const StadiumLayout& layout) {
+void Spidercam::init(const StadiumLayout& layout, glm::vec3 ballPosition) {
     scale_ = layout.pitch.size.x / 70.0f;
+    pitchToStadium_ = glm::translate(glm::mat4{1.0f},
+                                    glm::vec3{layout.pitch.center.x, previewMarkingHeight, layout.pitch.center.y});
+    pitchToStadium_ = glm::rotate(pitchToStadium_, glm::radians(layout.pitchYawDegrees), glm::vec3{0, 1, 0});
     const float height = std::min(12.0f, layout.roofHeight - 3.0f);
     const auto point = [this, height](float x, float z) {
         return glm::vec3{x * scale_, height, z * scale_};
@@ -60,15 +66,26 @@ void Spidercam::init(const StadiumLayout& layout) {
         anchors_[i] = {p.x, layout.roofHeight - 1.88f, p.y};
     }
     bodyList_.compile(drawBody);
+    lensList_.compile(drawLens);
     mountsList_.compile([&] { drawMounts(anchors_, scale_); });
     curveList_.compile([&] { drawCurve(); });
-    reset();
+    reset(ballPosition);
 }
 
-void Spidercam::update(double time) {
+void Spidercam::update(double time, glm::vec3 ballPosition) {
     const auto pose = path_.atDistance(speed * time);
     position_ = pose.position;
     yaw_ = glm::degrees(std::atan2(pose.tangent.x, pose.tangent.z));
+
+    const glm::vec3 pivot = position_ + glm::vec3{0.0f, lensPivotHeight * scale_, 0.0f};
+    const auto target = glm::vec3(pitchToStadium_ * glm::vec4{ballPosition, 1.0f});
+    const auto forward = glm::normalize(target - pivot);
+    // Keep the gimbal's roll tied to the carrier. Its horizontal right axis can
+    // be projected onto the lens plane even when the ball is directly below.
+    const auto carrierRight = glm::normalize(glm::vec3{pose.tangent.z, 0.0f, -pose.tangent.x});
+    const auto right = glm::normalize(carrierRight - glm::dot(carrierRight, forward) * forward);
+    const auto up = glm::cross(forward, right);
+    lensFrame_ = {glm::vec4{right, 0.0f}, glm::vec4{up, 0.0f}, glm::vec4{forward, 0.0f}, glm::vec4{pivot, 1.0f}};
 }
 
 void Spidercam::draw(bool showCurve) const {
@@ -88,11 +105,17 @@ void Spidercam::draw(bool showCurve) const {
 
     if (showCurve) curveList_.draw([&] { drawCurve(); });
 
-    const ScopedMatrix cameraFrame;
-    glTranslatef(position_.x, position_.y, position_.z);
-    glRotatef(yaw_, 0.0f, 1.0f, 0.0f);
+    {
+        const ScopedMatrix carrier;
+        glTranslatef(position_.x, position_.y, position_.z);
+        glRotatef(yaw_, 0.0f, 1.0f, 0.0f);
+        glScalef(scale_, scale_, scale_);
+        bodyList_.draw(drawBody);
+    }
+    const ScopedMatrix gimbal;
+    glMultMatrixf(glm::value_ptr(lensFrame()));
     glScalef(scale_, scale_, scale_);
-    bodyList_.draw(drawBody);
+    lensList_.draw(drawLens);
 }
 
 void Spidercam::drawCurve() const {

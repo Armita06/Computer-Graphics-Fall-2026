@@ -49,9 +49,9 @@ public:
         facilities_ = makeFacilities(layout_, ctx);
         animatedFacilities_.init(ctx, layout_);
         crane_.init(layout_);
-        spidercam_.init(layout_);
         flags_.init(layout_);
         match_.init(layout_, pitch_);
+        spidercam_.init(layout_, match_.ballPosition());
         fountain_.init(layout_, ctx);
         floodlight_ = {0.0f, layout_.roofHeight - 3.0f, layout_.innerSize.y * 0.45f};
 
@@ -69,9 +69,9 @@ public:
     void update(const citylab::Frame& frame) override {
         animatedFacilities_.update(frame, commands_.shutter, commands_.admit, commands_.vehicle);
         crane_.update(frame.time);
-        spidercam_.update(frame.time);
         flags_.update(frame.time);
         const auto goal = match_.update(frame.dt, commands_.shot);
+        spidercam_.update(frame.time, match_.ballPosition());
         celebration_.update(frame.dt, goal);
         const bool scored = goal.scorer != Scorer::None;
         if (scored) updateScoreboard(roof_, celebration_, score_, announcement_);
@@ -85,9 +85,9 @@ public:
         showCurve_ = false;
         animatedFacilities_.reset();
         crane_.reset();
-        spidercam_.reset();
         flags_.reset();
         match_.reset();
+        spidercam_.reset(match_.ballPosition());
         celebration_ = {};
         updateScoreboard(roof_, celebration_, score_, announcement_);
         fountain_.reset();

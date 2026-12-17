@@ -11,6 +11,7 @@
 #include "framework/PlatformWindow.h"
 #include "Celebration.h"
 #include "Roof.h"
+#include "Spidercam.h"
 
 namespace {
 citylab::detail::ZoneFactory factory = nullptr;
@@ -72,7 +73,7 @@ void walk(const TestContext& ctx, std::initializer_list<glm::vec2> points) {
 float shot(team12::MatchAnimation& match, team12::StadiumCelebration& celebration,
            team12::Shot attempt, team12::Scorer expected, float dt) {
     float first = -1;
-    const int steps = static_cast<int>(std::ceil(8.7f/dt));
+    const int steps = static_cast<int>(std::ceil(13.0f/dt));
     for (int i = 0; i < steps; ++i) {
         const auto event = match.update(dt,i == 0 ? attempt : team12::Shot::None);
         celebration.update(dt,event);
@@ -84,7 +85,129 @@ float shot(team12::MatchAnimation& match, team12::StadiumCelebration& celebratio
     }
     require((first >= 0) == (expected != team12::Scorer::None),"incorrect goal classification");
     require(!celebration.active() && celebration.strength() == 0,"did not restore normal state");
+    require(std::abs(match.ballPosition().x) < .001f && std::abs(match.ballPosition().z) < .001f,
+            "ball did not return to midfield");
     return first;
+}
+
+void checkShotHandoff(team12::MatchAnimation& match, float dt, bool queueBayern) {
+    using team12::Scorer;
+    using team12::Shot;
+    match.reset();
+    const auto kickoff = match.ballPosition();
+    auto last = kickoff;
+    std::vector<Scorer> scorers;
+    float secondGoal = 0.0f;
+    const int requestStep = static_cast<int>(std::ceil(8.0f / dt));
+    const int steps = static_cast<int>(std::ceil(22.0f / dt));
+    for (int i = 0; i < steps; ++i) {
+        Shot request = i == 0 ? Shot::Barcelona : Shot::None;
+        if (queueBayern && i == requestStep) request = Shot::Bayern;
+        const auto event = match.update(dt, request);
+        const auto position = match.ballPosition();
+        require(glm::distance(position, last) <= 32.0f * dt, "ball jumped between frames");
+        last = position;
+        if (event.scorer != Scorer::None) {
+            scorers.push_back(event.scorer);
+            if (scorers.size() == 2) secondGoal = (i + 1) * dt - event.age;
+        }
+    }
+    require(scorers == std::vector<Scorer>{Scorer::Barcelona, Scorer::Bayern}, "wrong shot handoff");
+    require((secondGoal < 19.0f) == queueBayern, "queued shot did not bypass the automatic wait");
+
+    match.reset();
+    match.update(dt, Shot::Bayern);
+    match.update(dt, Shot::Barcelona);
+    match.reset();
+    require(match.ballPosition() == kickoff, "reset did not restore the kickoff position");
+    require(match.update(1.0f, Shot::None).scorer == Scorer::None && match.ballPosition() == kickoff,
+            "reset did not clear the queued shot");
+}
+
+void checkAutomaticPlay(team12::MatchAnimation& match, float dt) {
+    using team12::Scorer;
+    using team12::Shot;
+    match.reset();
+    const auto kickoff = match.ballPosition();
+    const int afterFirstPass = static_cast<int>(std::ceil(1.35f / dt));
+    const int afterSecondPass = static_cast<int>(std::ceil(3.0f / dt));
+    glm::vec3 previousRoute{};
+    std::vector<Scorer> scorers;
+    for (int attack = 0; attack < 4; ++attack) {
+        // Wait at midfield until the automatic attack starts.
+        const int waitSteps = static_cast<int>(std::ceil(4.0f / dt));
+        for (int i = 0; i < waitSteps && match.ballPosition() == kickoff; ++i) {
+            match.update(dt, Shot::None);
+        }
+        require(match.ballPosition() != kickoff, "automatic attack did not start");
+
+        glm::vec3 firstEnd{};
+        for (int i = 1; i < afterSecondPass; ++i) {
+            const auto event = match.update(dt, Shot::None);
+            const auto ball = match.ballPosition();
+            require(event.scorer == Scorer::None, "goal before the buildup finished");
+            require(std::abs(ball.x) < 30.0f && std::abs(ball.z) <= 8.01f,
+                    "pass left its pitch corridor");
+            if (i + 1 == afterFirstPass) firstEnd = ball;
+        }
+        const auto secondEnd = match.ballPosition();
+        const float side = attack % 2 == 0 ? 1.0f : -1.0f;
+        require(firstEnd.x * side > 7.0f && secondEnd.x * side > 21.0f && firstEnd.z * secondEnd.z < 0.0f,
+                "the two passes did not zigzag toward the attacking goal");
+        if (attack > 0) {
+            require(glm::distance(glm::vec3{std::abs(firstEnd.x), firstEnd.y, firstEnd.z}, previousRoute) > .01f,
+                    "the automatic buildup repeated the same pass");
+        }
+        previousRoute = {std::abs(firstEnd.x), firstEnd.y, firstEnd.z};
+
+        const int returnSteps = static_cast<int>(std::ceil(10.0f / dt));
+        for (int i = 0; i < returnSteps; ++i) {
+            const auto event = match.update(dt, Shot::None);
+            if (event.scorer != Scorer::None) scorers.push_back(event.scorer);
+        }
+        require(match.ballPosition() == kickoff, "automatic attack did not return to midfield");
+    }
+    require(scorers == std::vector<Scorer>{Scorer::Bayern, Scorer::Barcelona, Scorer::Bayern, Scorer::Barcelona},
+            "automatic goals did not alternate teams");
+}
+
+void checkSpidercamTracking(team12::MatchAnimation& match, team12::StadiumLayout layout, float dt) {
+    // Exercise a different pitch frame so a pitch-local target cannot pass by accident.
+    layout.pitch.center = {1.5f, -2.0f};
+    layout.pitchYawDegrees = 24.0f;
+    const glm::vec3 pitchOffset{layout.pitch.center.x, team12::previewMarkingHeight, layout.pitch.center.y};
+    const float yaw = glm::radians(layout.pitchYawDegrees);
+    const glm::vec3 pitchRight{std::cos(yaw), 0.0f, -std::sin(yaw)};
+    const glm::vec3 pitchForward{std::sin(yaw), 0.0f, std::cos(yaw)};
+
+    match.reset();
+    team12::Spidercam camera;
+    camera.init(layout, match.ballPosition());
+    const auto initial = camera.lensFrame();
+    auto last = glm::vec3(initial[3]);
+    const int steps = static_cast<int>(std::ceil(70.0f / dt));
+    for (int i = 1; i <= steps; ++i) {
+        match.update(dt, team12::Shot::None);
+        const auto ball = match.ballPosition();
+        camera.update(i * static_cast<double>(dt), ball);
+        const auto& frame = camera.lensFrame();
+        const auto pivot = glm::vec3(frame[3]);
+        const auto target = pitchOffset + pitchRight * ball.x + pitchForward * ball.z + glm::vec3{0, ball.y, 0};
+        require(glm::dot(glm::vec3(frame[2]), glm::normalize(target - pivot)) > .99999f,
+                "Spidercam lost the ball");
+        require(std::abs(glm::distance(pivot, last) / dt - 2.0f) < .035f,
+                "tracking altered the carrier speed");
+        last = pivot;
+    }
+
+    const auto offset = glm::vec3(initial[3]) - pitchOffset;
+    camera.update(0.0, {glm::dot(offset, pitchRight), match.ballPosition().y, glm::dot(offset, pitchForward)});
+    require(glm::vec3(camera.lensFrame()[2]).y < -.99999f &&
+            std::abs(glm::length(glm::vec3(camera.lensFrame()[0])) - 1.0f) < .00001f,
+            "Spidercam gimbal became unstable directly over the ball");
+    match.reset();
+    camera.reset(match.ballPosition());
+    require(camera.lensFrame() == initial, "Spidercam reset did not restore the kickoff view");
 }
 }  // namespace
 
@@ -117,8 +240,14 @@ int main() try {
         shot(match,celebration,Shot::Crossbar,Scorer::None,dt);
         shot(match,celebration,Shot::Wide,Scorer::None,dt);
         require(celebration.bayern() == 10 && celebration.barcelona() == 3,"incorrect final score");
+        checkShotHandoff(match, dt, true);
+        checkShotHandoff(match, dt, false);
+        checkAutomaticPlay(match, dt);
+        checkSpidercamTracking(match, layout, dt);
     }
-    std::cout << "Goals, post, crossbar, wide and recovery pass (dt=0.1 and 0.008 s)\n";
+    std::cout << "Alternating goals, randomized passes, misses, midfield return, shot handoffs and reset pass"
+                 " (dt=0.1 and 0.008 s)\n";
+    std::cout << "Spidercam tracks the ball at both timesteps while its carrier maintains 2 m/s\n";
 
     auto zone = factory();
     zone->init(ctx);
