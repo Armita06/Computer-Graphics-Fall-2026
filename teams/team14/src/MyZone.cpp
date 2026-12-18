@@ -174,6 +174,8 @@ public:
     }
 
     void onKey(int key) override {
+        // Phase 1: m (marker), o (order swap), l (display list)
+        // Phase 2: g (locker door), p (Bezier path), c (constant speed), t (tipping bucket)
         if (key == 'm') showMarker_ = !showMarker_;          // the hand-computed vertex marker
         if (key == 'o') swapOrder_ = !swapOrder_;            // the transform-order experiment
         if (key == 'l') useDisplayList_ = !useDisplayList_;  // display list on/off, for F3 timing
