@@ -3,10 +3,13 @@
 //     python3 tools/citylab.py run team14
 //     python3 tools/citylab.py check team14
 
+#include <algorithm>
+
 #include <citylab/CityLab.h>
 
 #include "Layout.h"
 #include "Palette.h"
+#include "ParticleSystem.h"
 #include "Scene.h"
 #include "Structures.h"
 
@@ -34,7 +37,47 @@ public:
         glEndList();
 
         addSiteColliders(ctx, site_);
+
+        EmitterConfig fountainCfg;
+        fountainCfg.poolSize = 160;
+        fountainCfg.origin = site_.fountain.position + glm::vec3{0.0f, 2.2f, 0.0f};
+        fountainCfg.direction = glm::vec3{0.0f, 1.0f, 0.0f};
+        fountainCfg.coneHalfAngleRad = 0.42f;
+        fountainCfg.minSpeed = 4.2f;
+        fountainCfg.maxSpeed = 6.2f;
+        fountainCfg.minLife = 1.0f;
+        fountainCfg.maxLife = 1.5f;
+        fountainCfg.startSize = 0.11f;
+        fountainCfg.endSize = 0.04f;
+        fountainCfg.floorY = 0.50f;
+        fountainCfg.continuous = true;
+        fountainCfg.seed = 1401u;
+        fountainParticles_.init(fountainCfg);
+
+        EmitterConfig splashCfg;
+        splashCfg.poolSize = 60;
+        splashCfg.origin = glm::vec3{34.4f, 4.4f, 9.0f};
+        splashCfg.direction = glm::normalize(glm::vec3{-0.55f, -0.84f, 0.0f});
+        splashCfg.coneHalfAngleRad = 0.55f;
+        splashCfg.minSpeed = 2.0f;
+        splashCfg.maxSpeed = 4.2f;
+        splashCfg.minLife = 0.7f;
+        splashCfg.maxLife = 1.2f;
+        splashCfg.startSize = 0.14f;
+        splashCfg.endSize = 0.05f;
+        splashCfg.floorY = -0.25f;
+        splashCfg.continuous = false;
+        splashCfg.seed = 1402u;
+        splashParticles_.init(splashCfg);
+
         ctx.log("aquatic centre ready on plot " + ctx.plot().id);
+    }
+
+    void update(const Frame& frame) override {
+        const float dt = std::min(frame.dt, 0.05f);
+        animTime_ = static_cast<float>(frame.time);
+        fountainParticles_.update(dt, true);
+        splashParticles_.update(dt, false);
     }
 
     void draw(const Context&) const override {
@@ -45,7 +88,9 @@ public:
 
         drawKioskAwning(site_, swapOrder_);
         drawLockerDoor(site_, -70.0f);
-        drawDivingFlag(site_, 0.0f);
+        drawDivingFlag(site_, animTime_);
+        fountainParticles_.draw();
+        splashParticles_.draw();
         if (showMarker_) {
             glPushMatrix();
             glTranslatef(kHandComputedVertex.x, kHandComputedVertex.y, kHandComputedVertex.z);
@@ -59,6 +104,9 @@ public:
         showMarker_ = false;
         swapOrder_ = false;
         useDisplayList_ = true;
+        animTime_ = 0.0f;
+        fountainParticles_.reset();
+        splashParticles_.reset();
     }
 
     void onKey(int key) override {
@@ -73,6 +121,9 @@ private:
     bool showMarker_ = false;
     bool swapOrder_ = false;
     bool useDisplayList_ = true;
+    float animTime_ = 0.0f;
+    ParticleSystem fountainParticles_;
+    ParticleSystem splashParticles_;
 };
 
 }  // namespace team14
