@@ -4,9 +4,13 @@
 //     python3 tools/citylab.py check team14
 
 #include <algorithm>
+#include <cmath>
+#include <vector>
 
 #include <citylab/CityLab.h>
 
+#include "AnimatedProps.h"
+#include "BezierPath.h"
 #include "Layout.h"
 #include "Palette.h"
 #include "ParticleSystem.h"
@@ -23,6 +27,22 @@ namespace {
 // report (README, "Math in code"): M * (2.5, 0, 0.8, 1) in plot coordinates.
 constexpr glm::vec3 kHandComputedVertex{15.151f, 1.903f, 3.147f};
 constexpr float kMarkerRadius = 0.08f;
+constexpr float kRadToDeg = 57.2957795131f;
+constexpr float kTwoPi = 6.28318530718f;
+constexpr float kDroneSpeedMps = 6.0f;
+constexpr float kDroneLoopSec = 28.0f;
+
+const std::vector<glm::vec3>& patrolWaypoints() {
+    static const std::vector<glm::vec3> pts = {
+        {0.0f, 12.0f, 36.0f},    // Q0: above plaza fountain
+        {-24.0f, 10.0f, 24.0f},  // Q1: above leisure pool
+        {-24.0f, 12.0f, -6.0f},  // Q2: west promenade
+        {0.0f, 16.0f, -12.0f},   // Q3: in front of hall
+        {24.0f, 18.0f, -6.0f},   // Q4: above kiosk/slide approach
+        {24.0f, 16.0f, 24.0f},   // Q5: above diving pool
+    };
+    return pts;
+}
 
 }  // namespace
 
@@ -70,6 +90,10 @@ public:
         splashCfg.seed = 1402u;
         splashParticles_.init(splashCfg);
 
+        patrolPath_.build(patrolWaypoints(), true);
+        updateDrone(0.0f);
+        updateCrane(0.0f);
+
         ctx.log("aquatic centre ready on plot " + ctx.plot().id);
     }
 
@@ -78,6 +102,8 @@ public:
         animTime_ = static_cast<float>(frame.time);
         fountainParticles_.update(dt, true);
         splashParticles_.update(dt, false);
+        updateCrane(animTime_);
+        updateDrone(dt);
     }
 
     void draw(const Context&) const override {
@@ -89,6 +115,9 @@ public:
         drawKioskAwning(site_, swapOrder_);
         drawLockerDoor(site_, -70.0f);
         drawDivingFlag(site_, animTime_);
+        drawDiveCamCrane(crane_);
+        drawPatrolDrone(drone_);
+        patrolPath_.drawDebug(showPath_);
         fountainParticles_.draw();
         splashParticles_.draw();
         if (showMarker_) {
@@ -104,24 +133,65 @@ public:
         showMarker_ = false;
         swapOrder_ = false;
         useDisplayList_ = true;
+        showPath_ = false;
+        constantSpeed_ = true;
         animTime_ = 0.0f;
+        droneDistance_ = 0.0f;
+        droneUniformU_ = 0.0f;
+        drone_.rotorAngleDeg = 0.0f;
         fountainParticles_.reset();
         splashParticles_.reset();
+        updateCrane(0.0f);
+        updateDrone(0.0f);
     }
 
     void onKey(int key) override {
         if (key == 'm') showMarker_ = !showMarker_;          // the hand-computed vertex marker
         if (key == 'o') swapOrder_ = !swapOrder_;            // the transform-order experiment
         if (key == 'l') useDisplayList_ = !useDisplayList_;  // display list on/off, for F3 timing
+        if (key == 'p') showPath_ = !showPath_;              // Bezier path + control polygon + B(0.5)
+        if (key == 'c') constantSpeed_ = !constantSpeed_;    // constant-speed LUT vs uniform-t
     }
 
 private:
+    void updateCrane(float t) {
+        crane_.panDeg = 50.0f * std::sin(kTwoPi * t / 10.0f);
+        crane_.boomPitchDeg = -10.0f + 25.0f * std::sin(kTwoPi * t / 7.0f);
+        crane_.headPitchDeg = -crane_.boomPitchDeg * 0.85f + 12.0f * std::sin(kTwoPi * t / 5.0f - 0.5f);
+    }
+
+    void updateDrone(float dt) {
+        const glm::vec3 prevPos = drone_.position;
+        if (constantSpeed_) {
+            droneDistance_ += kDroneSpeedMps * dt;
+        } else {
+            droneUniformU_ += dt / kDroneLoopSec;
+        }
+        const PathSample sample = constantSpeed_ ? patrolPath_.sampleByDistance(droneDistance_)
+                                                 : patrolPath_.sampleUniform(droneUniformU_);
+        drone_.position = sample.position;
+        drone_.yawDeg = std::atan2(sample.tangent.x, sample.tangent.z) * kRadToDeg;
+        drone_.pitchDeg = -sample.tangent.y * 14.0f;
+        drone_.rollDeg = 0.0f;
+
+        const float instSpeed = (dt > 1e-5f) ? glm::length(drone_.position - prevPos) / dt : kDroneSpeedMps;
+        const float rotorDegPerSec = 720.0f + 90.0f * std::min(instSpeed, 15.0f);
+        drone_.rotorAngleDeg = std::fmod(drone_.rotorAngleDeg + rotorDegPerSec * dt, 360.0f);
+    }
+
     SiteLayout site_;
     GLuint staticScene_ = 0;
     bool showMarker_ = false;
     bool swapOrder_ = false;
     bool useDisplayList_ = true;
+    bool showPath_ = false;
+    bool constantSpeed_ = true;
     float animTime_ = 0.0f;
+    float droneDistance_ = 0.0f;
+    float droneUniformU_ = 0.0f;
+    BezierPath patrolPath_;
+    CraneState crane_;
+    DroneState drone_;
     ParticleSystem fountainParticles_;
     ParticleSystem splashParticles_;
 };
