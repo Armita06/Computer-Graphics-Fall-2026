@@ -44,6 +44,8 @@ public:
             drawStaticScene(site_);
 
         drawKioskAwning(site_, swapOrder_);
+        drawLockerDoor(site_, -70.0f);
+        drawDivingFlag(site_, 0.0f);
         if (showMarker_) {
             glPushMatrix();
             glTranslatef(kHandComputedVertex.x, kHandComputedVertex.y, kHandComputedVertex.z);
