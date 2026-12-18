@@ -27,13 +27,26 @@ public:
 
     // Uniform-t sampling across all segments: u in [0, 1).
     PathSample sampleUniform(float u) const;
+    // Constant-speed arc-length sampling (Bonus 2): distance s in metres.
+    PathSample sampleByDistance(float distanceMeters) const;
+    float totalLength() const { return totalLength_; }
     glm::vec3 segmentPoint(size_t segIndex, float t) const;
 
     const std::vector<CubicBezier>& segments() const { return segments_; }
     void drawDebug(bool showPath) const;
 
 private:
+    struct LutEntry {
+        float dist = 0.0f;
+        size_t seg = 0;
+        float t = 0.0f;
+    };
+
+    void buildArcLengthLut();
+
     std::vector<CubicBezier> segments_;
+    std::vector<LutEntry> lut_;
+    float totalLength_ = 0.0f;
     bool closed_ = true;
 };
 

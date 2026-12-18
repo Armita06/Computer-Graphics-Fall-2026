@@ -64,6 +64,61 @@ std::vector<CubicBezier> catmullRomToBezier(const std::vector<glm::vec3>& waypoi
 void BezierPath::build(const std::vector<glm::vec3>& waypoints, bool closed) {
     closed_ = closed;
     segments_ = catmullRomToBezier(waypoints, closed);
+    buildArcLengthLut();
+}
+
+void BezierPath::buildArcLengthLut() {
+    lut_.clear();
+    totalLength_ = 0.0f;
+    if (segments_.empty()) return;
+
+    constexpr int kSamplesPerSeg = 64;
+    glm::vec3 prev = segments_[0].p0;
+    lut_.push_back({0.0f, 0, 0.0f});
+
+    for (size_t s = 0; s < segments_.size(); ++s) {
+        for (int k = 1; k <= kSamplesPerSeg; ++k) {
+            const float t = static_cast<float>(k) / static_cast<float>(kSamplesPerSeg);
+            const glm::vec3 pt = segments_[s].evalDeCasteljau(t);
+            totalLength_ += glm::length(pt - prev);
+            lut_.push_back({totalLength_, s, t});
+            prev = pt;
+        }
+    }
+}
+
+PathSample BezierPath::sampleByDistance(float distanceMeters) const {
+    if (segments_.empty() || lut_.size() < 2 || totalLength_ <= 1e-5f) return {};
+
+    float d = std::fmod(distanceMeters, totalLength_);
+    if (d < 0.0f) d += totalLength_;
+
+    auto it = std::lower_bound(lut_.begin(), lut_.end(), d, [](const LutEntry& entry, float val) {
+        return entry.dist < val;
+    });
+
+    if (it == lut_.begin()) {
+        const glm::vec3 deriv = segments_[0].evalDerivative(0.0f);
+        const float len = glm::length(deriv);
+        return {segments_[0].p0, len > 1e-5f ? (deriv / len) : glm::vec3{0.0f, 0.0f, 1.0f}};
+    }
+    if (it == lut_.end()) {
+        it = lut_.end() - 1;
+    }
+
+    const LutEntry& b = *it;
+    const LutEntry& a = *(it - 1);
+    const float span = std::max(b.dist - a.dist, 1e-6f);
+    const float frac = std::clamp((d - a.dist) / span, 0.0f, 1.0f);
+
+    size_t segIdx = b.seg;
+    float tA = (a.seg == segIdx) ? a.t : 0.0f;
+    float localT = tA + (b.t - tA) * frac;
+
+    const CubicBezier& seg = segments_[segIdx];
+    const glm::vec3 deriv = seg.evalDerivative(localT);
+    const float len = glm::length(deriv);
+    return {seg.evalDeCasteljau(localT), len > 1e-5f ? (deriv / len) : glm::vec3{0.0f, 0.0f, 1.0f}};
 }
 
 PathSample BezierPath::sampleUniform(float u) const {
