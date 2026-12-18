@@ -1,5 +1,7 @@
 #include "AnimatedProps.h"
 
+#include <cmath>
+
 #include "Palette.h"
 #include "Primitives.h"
 
@@ -112,6 +114,96 @@ void drawPatrolDrone(const DroneState& state) {
     }
 
     glPopMatrix();
+}
+
+void drawTippingBucket(float angleDeg) {
+    // Grounded gantry beside the splash pool (pool spans x=[25,35], z=[6,12]).
+    constexpr float kPostX = 35.8f;
+    constexpr float kPostZ0 = 8.2f, kPostZ1 = 9.8f;
+    constexpr float kGantryHeight = 5.0f;
+    constexpr float kPivotX = 34.4f, kPivotY = 4.7f, kPivotZ = 9.0f;
+
+    setColor(palette::kSteel);
+    blockAt({kPostX, 0.0f, kPostZ0}, 0.22f, kGantryHeight, 0.22f);
+    blockAt({kPostX, 0.0f, kPostZ1}, 0.22f, kGantryHeight, 0.22f);
+    blockAt({kPostX, kGantryHeight - 0.12f, kPivotZ}, 0.24f, 0.22f, 2.0f);
+    blockAt({(kPostX + kPivotX) * 0.5f, kGantryHeight - 0.10f, kPivotZ}, kPostX - kPivotX + 0.2f, 0.18f, 0.20f);
+    blockAt({kPivotX, kPivotY, kPivotZ}, 0.14f, kGantryHeight - kPivotY, 0.14f);  // hanger
+
+    // Trunnion pivot below the bucket rim: p = (0, -0.35, 0) in the bucket's frame.
+    const glm::vec3 trunnion{0.0f, -0.35f, 0.0f};
+    glPushMatrix();
+    glTranslatef(kPivotX, kPivotY, kPivotZ);
+    glTranslatef(trunnion.x, trunnion.y, trunnion.z);   // T(p)
+    glRotatef(angleDeg, 0.0f, 0.0f, 1.0f);              // R: positive angle tips inward (-x)
+    glTranslatef(-trunnion.x, -trunnion.y, -trunnion.z);  // T(-p)
+
+    setColor(palette::kSlide);
+    blockAt({0.0f, -0.45f, 0.0f}, 0.85f, 0.10f, 0.85f);  // bucket floor
+    setColor(palette::kCanvasYellow);
+    blockAt({0.0f, -0.35f, 0.40f}, 0.85f, 0.72f, 0.08f);
+    blockAt({0.0f, -0.35f, -0.40f}, 0.85f, 0.72f, 0.08f);
+    blockAt({0.40f, -0.35f, 0.0f}, 0.08f, 0.72f, 0.72f);
+    blockAt({-0.40f, -0.35f, 0.0f}, 0.08f, 0.72f, 0.72f);
+    setColor(palette::kWater);  // water level inside bucket
+    blockAt({0.0f, -0.34f, 0.0f}, 0.70f, 0.45f, 0.70f);
+    glPopMatrix();
+}
+
+void drawHallSlidingDoors(const SiteLayout& site, float openOffset) {
+    constexpr float kLeafWidth = 1.95f;
+    constexpr float kLeafHeight = dims::kDoorHeight - 0.05f;
+    constexpr float kFrame = 0.08f;
+    const float facadeZ = dims::kHallDepth * 0.5f - dims::kWallThickness * 0.5f;
+
+    glPushMatrix();
+    applyPlacement(site.hall);
+    glTranslatef(0.0f, dims::kPodiumHeight, facadeZ);
+
+    for (int side = -1; side <= 1; side += 2) {
+        const float cx = static_cast<float>(side) * (kLeafWidth * 0.5f + openOffset);
+        glPushMatrix();
+        glTranslatef(cx, 0.0f, 0.0f);
+        setColor(palette::kFrame);
+        blockAt({0.0f, 0.0f, 0.0f}, kLeafWidth, kFrame, kFrame);
+        blockAt({0.0f, kLeafHeight - kFrame, 0.0f}, kLeafWidth, kFrame, kFrame);
+        blockAt({-(kLeafWidth - kFrame) * 0.5f, 0.0f, 0.0f}, kFrame, kLeafHeight, kFrame);
+        blockAt({(kLeafWidth - kFrame) * 0.5f, 0.0f, 0.0f}, kFrame, kLeafHeight, kFrame);
+        beginTransparent(palette::kGlass);
+        blockAt({0.0f, kFrame, 0.0f}, kLeafWidth - 2.0f * kFrame, kLeafHeight - 2.0f * kFrame, 0.03f);
+        endTransparent();
+        glPopMatrix();
+    }
+    glPopMatrix();
+}
+
+void drawFloatingBuoys(const SiteLayout& site, float timeSec) {
+    constexpr float kTwoPi = 6.28318530718f;
+    constexpr float kWaterY = -0.25f;
+    struct BuoySpec {
+        float dx, dz, amp, period, phase;
+        bool red;
+    };
+    const BuoySpec buoys[6] = {
+        {-5.5f, -2.0f, 0.08f, 2.2f, 0.0f, true},
+        {-2.0f, 1.8f, 0.09f, 2.5f, 1.1f, false},
+        {1.5f, -1.6f, 0.07f, 2.0f, 2.2f, true},
+        {5.2f, 2.1f, 0.10f, 2.7f, 3.3f, false},
+        {-4.2f, 2.4f, 0.08f, 2.4f, 4.4f, false},
+        {4.5f, -2.2f, 0.09f, 2.1f, 5.2f, true},
+    };
+
+    for (const BuoySpec& b : buoys) {
+        const float arg = kTwoPi * timeSec / b.period + b.phase;
+        const float y = kWaterY + b.amp * std::sin(arg);
+        const float tilt = 6.0f * std::cos(arg);
+        glPushMatrix();
+        glTranslatef(site.leisurePool.center.x + b.dx, y, site.leisurePool.center.z + b.dz);
+        glRotatef(tilt, 1.0f, 0.0f, 0.6f);
+        setColor(b.red ? palette::kCanvasRed : palette::kCanvasYellow);
+        shapes::torus(0.40f, 0.13f, 8, 5);
+        glPopMatrix();
+    }
 }
 
 }  // namespace team14

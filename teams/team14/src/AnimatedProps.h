@@ -22,5 +22,8 @@ struct DroneState {
 
 void drawDiveCamCrane(const CraneState& state);
 void drawPatrolDrone(const DroneState& state);
+void drawTippingBucket(float angleDeg);
+void drawHallSlidingDoors(const SiteLayout& site, float openOffset);
+void drawFloatingBuoys(const SiteLayout& site, float timeSec);
 
 }  // namespace team14

@@ -10,6 +10,7 @@
 #include <citylab/CityLab.h>
 
 #include "AnimatedProps.h"
+#include "Animation.h"
 #include "BezierPath.h"
 #include "Layout.h"
 #include "Palette.h"
@@ -91,6 +92,9 @@ public:
         splashParticles_.init(splashCfg);
 
         patrolPath_.build(patrolWaypoints(), true);
+        lockerDoorDeg_.reset(-70.0f);
+        hallDoorOffset_.reset(0.0f);
+        bucketAngleDeg_.reset(0.0f);
         updateDrone(0.0f);
         updateCrane(0.0f);
 
@@ -100,7 +104,15 @@ public:
     void update(const Frame& frame) override {
         const float dt = std::min(frame.dt, 0.05f);
         animTime_ = static_cast<float>(frame.time);
+
+        lockerDoorDeg_.update(dt);
+        updateHallDoors(dt);
+        updateBucket(dt);
+
         fountainParticles_.update(dt, true);
+        if (bucketAngleDeg_.current > 45.0f) {
+            splashParticles_.emitBurst(4);
+        }
         splashParticles_.update(dt, false);
         updateCrane(animTime_);
         updateDrone(dt);
@@ -113,10 +125,13 @@ public:
             drawStaticScene(site_);
 
         drawKioskAwning(site_, swapOrder_);
-        drawLockerDoor(site_, -70.0f);
+        drawLockerDoor(site_, lockerDoorDeg_.current);
         drawDivingFlag(site_, animTime_);
         drawDiveCamCrane(crane_);
         drawPatrolDrone(drone_);
+        drawTippingBucket(bucketAngleDeg_.current);
+        drawHallSlidingDoors(site_, hallDoorOffset_.current);
+        drawFloatingBuoys(site_, animTime_);
         patrolPath_.drawDebug(showPath_);
         fountainParticles_.draw();
         splashParticles_.draw();
@@ -139,6 +154,14 @@ public:
         droneDistance_ = 0.0f;
         droneUniformU_ = 0.0f;
         drone_.rotorAngleDeg = 0.0f;
+        lockerOpen_ = true;
+        lockerDoorDeg_.reset(-70.0f);
+        hallDoorPhase_ = 0;
+        hallDoorTimer_ = 0.0f;
+        hallDoorOffset_.reset(0.0f);
+        bucketPhase_ = 0;
+        bucketTimer_ = 0.0f;
+        bucketAngleDeg_.reset(0.0f);
         fountainParticles_.reset();
         splashParticles_.reset();
         updateCrane(0.0f);
@@ -151,9 +174,63 @@ public:
         if (key == 'l') useDisplayList_ = !useDisplayList_;  // display list on/off, for F3 timing
         if (key == 'p') showPath_ = !showPath_;              // Bezier path + control polygon + B(0.5)
         if (key == 'c') constantSpeed_ = !constantSpeed_;    // constant-speed LUT vs uniform-t
+        if (key == 'g') {
+            lockerOpen_ = !lockerOpen_;
+            lockerDoorDeg_.setTarget(lockerOpen_ ? -85.0f : 0.0f, 1.4f);
+        }
+        if (key == 't') {
+            if (bucketPhase_ == 0) {
+                bucketPhase_ = 1;
+                bucketTimer_ = 0.0f;
+                bucketAngleDeg_.setTarget(-8.0f, 0.45f);
+            }
+        }
     }
 
 private:
+    void updateHallDoors(float dt) {
+        hallDoorOffset_.update(dt);
+        hallDoorTimer_ += dt;
+        if (hallDoorPhase_ == 0 && hallDoorTimer_ >= 2.0f) {
+            hallDoorPhase_ = 1;
+            hallDoorTimer_ = 0.0f;
+            hallDoorOffset_.setTarget(1.6f, 1.5f);
+        } else if (hallDoorPhase_ == 1 && !hallDoorOffset_.moving) {
+            hallDoorPhase_ = 2;
+            hallDoorTimer_ = 0.0f;
+        } else if (hallDoorPhase_ == 2 && hallDoorTimer_ >= 1.5f) {
+            hallDoorPhase_ = 3;
+            hallDoorTimer_ = 0.0f;
+            hallDoorOffset_.setTarget(0.0f, 1.5f);
+        } else if (hallDoorPhase_ == 3 && !hallDoorOffset_.moving) {
+            hallDoorPhase_ = 0;
+            hallDoorTimer_ = 0.0f;
+        }
+    }
+
+    void updateBucket(float dt) {
+        bucketAngleDeg_.update(dt);
+        bucketTimer_ += dt;
+        if (bucketPhase_ == 0 && bucketTimer_ >= 3.0f) {
+            bucketPhase_ = 1;
+            bucketTimer_ = 0.0f;
+            bucketAngleDeg_.setTarget(-8.0f, 0.45f);  // anticipation tilt back
+        } else if (bucketPhase_ == 1 && !bucketAngleDeg_.moving) {
+            bucketPhase_ = 2;
+            bucketTimer_ = 0.0f;
+            bucketAngleDeg_.setTarget(115.0f, 1.2f);  // dump inward over splash pool
+        } else if (bucketPhase_ == 2 && !bucketAngleDeg_.moving) {
+            bucketPhase_ = 3;
+            bucketTimer_ = 0.0f;
+        } else if (bucketPhase_ == 3 && bucketTimer_ >= 0.5f) {
+            bucketPhase_ = 4;
+            bucketTimer_ = 0.0f;
+            bucketAngleDeg_.setTarget(0.0f, 1.8f);    // return upright
+        } else if (bucketPhase_ == 4 && !bucketAngleDeg_.moving) {
+            bucketPhase_ = 0;
+            bucketTimer_ = 0.0f;
+        }
+    }
     void updateCrane(float t) {
         crane_.panDeg = 50.0f * std::sin(kTwoPi * t / 10.0f);
         crane_.boomPitchDeg = -10.0f + 25.0f * std::sin(kTwoPi * t / 7.0f);
@@ -189,6 +266,14 @@ private:
     float animTime_ = 0.0f;
     float droneDistance_ = 0.0f;
     float droneUniformU_ = 0.0f;
+    bool lockerOpen_ = true;
+    EasedValue lockerDoorDeg_;
+    int hallDoorPhase_ = 0;
+    float hallDoorTimer_ = 0.0f;
+    EasedValue hallDoorOffset_;
+    int bucketPhase_ = 0;
+    float bucketTimer_ = 0.0f;
+    EasedValue bucketAngleDeg_;
     BezierPath patrolPath_;
     CraneState crane_;
     DroneState drone_;
