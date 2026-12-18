@@ -2,6 +2,7 @@
 
 #include <citylab/CityLab.h>
 
+#include "Animation.h"
 #include "Layout.h"
 
 namespace team14 {
@@ -25,5 +26,6 @@ void drawPatrolDrone(const DroneState& state);
 void drawTippingBucket(float angleDeg);
 void drawHallSlidingDoors(const SiteLayout& site, float openOffset);
 void drawFloatingBuoys(const SiteLayout& site, float timeSec);
+void drawSpringboardDive(const SiteLayout& site, const DiveKeyframe& dive);
 
 }  // namespace team14

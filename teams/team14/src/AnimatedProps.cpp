@@ -206,4 +206,52 @@ void drawFloatingBuoys(const SiteLayout& site, float timeSec) {
     }
 }
 
+void drawSpringboardDive(const SiteLayout& site, const DiveKeyframe& dive) {
+    constexpr float kBoardBaseY = 3.0f;
+    constexpr float kFulcrumZ = 2.8f;
+    constexpr float kBoardLength = 2.8f;
+
+    glPushMatrix();
+    applyPlacement(site.divingTower);
+    glTranslatef(0.0f, kBoardBaseY, kFulcrumZ);
+
+    // Fulcrum block and roller sitting flush on the 3 m platform.
+    setColor(palette::kFrame);
+    blockAt({0.0f, 0.0f, 0.15f}, 0.65f, 0.12f, 0.35f);
+    blockAt({0.0f, 0.0f, 1.00f}, 0.65f, 0.14f, 0.16f);
+
+    // Springboard flexing about its rear anchor.
+    glPushMatrix();
+    glTranslatef(0.0f, 0.12f, 0.0f);
+    glRotatef(dive.bendDeg, 1.0f, 0.0f, 0.0f);
+    setColor(palette::kAccentBlue);
+    blockAt({0.0f, 0.0f, kBoardLength * 0.5f}, 0.55f, 0.06f, kBoardLength);
+    setColor(palette::kCanvasWhite);
+    blockAt({0.0f, 0.06f, kBoardLength - 0.25f}, 0.55f, 0.02f, 0.45f);
+    glPopMatrix();
+
+    // Stylized diver positioned relative to the board tip, with squash & stretch.
+    glPushMatrix();
+    glTranslatef(0.0f, 0.18f + dive.diverY, kBoardLength - 0.2f + dive.diverZ);
+    glRotatef(dive.diverPitchDeg, 1.0f, 0.0f, 0.0f);
+    glScalef(dive.scaleXZ, dive.scaleY, dive.scaleXZ);
+
+    setColor(palette::kAccentTeal);  // torso
+    blockAt({0.0f, 0.45f, 0.0f}, 0.34f, 0.55f, 0.22f);
+    setColor(palette::kCanvasYellow);  // swim cap / head
+    glPushMatrix();
+    glTranslatef(0.0f, 1.16f, 0.0f);
+    shapes::sphere(0.14f, 8, 5);
+    glPopMatrix();
+    setColor(palette::kDoor);  // legs
+    blockAt({-0.09f, 0.0f, 0.0f}, 0.12f, 0.45f, 0.12f);
+    blockAt({0.09f, 0.0f, 0.0f}, 0.12f, 0.45f, 0.12f);
+    setColor(palette::kDoor);  // arms raised
+    blockAt({-0.23f, 0.72f, 0.0f}, 0.09f, 0.48f, 0.09f);
+    blockAt({0.23f, 0.72f, 0.0f}, 0.09f, 0.48f, 0.09f);
+    glPopMatrix();
+
+    glPopMatrix();
+}
+
 }  // namespace team14

@@ -92,6 +92,8 @@ public:
         splashParticles_.init(splashCfg);
 
         patrolPath_.build(patrolWaypoints(), true);
+        diveTrack_.loadFromFile(ctx.assetPath("assets/springboard_dive.txt"));
+        dive_ = diveTrack_.evaluate(0.0);
         lockerDoorDeg_.reset(-70.0f);
         hallDoorOffset_.reset(0.0f);
         bucketAngleDeg_.reset(0.0f);
@@ -108,6 +110,7 @@ public:
         lockerDoorDeg_.update(dt);
         updateHallDoors(dt);
         updateBucket(dt);
+        dive_ = diveTrack_.evaluate(frame.time);
 
         fountainParticles_.update(dt, true);
         if (bucketAngleDeg_.current > 45.0f) {
@@ -132,6 +135,7 @@ public:
         drawTippingBucket(bucketAngleDeg_.current);
         drawHallSlidingDoors(site_, hallDoorOffset_.current);
         drawFloatingBuoys(site_, animTime_);
+        drawSpringboardDive(site_, dive_);
         patrolPath_.drawDebug(showPath_);
         fountainParticles_.draw();
         splashParticles_.draw();
@@ -162,6 +166,7 @@ public:
         bucketPhase_ = 0;
         bucketTimer_ = 0.0f;
         bucketAngleDeg_.reset(0.0f);
+        dive_ = diveTrack_.evaluate(0.0);
         fountainParticles_.reset();
         splashParticles_.reset();
         updateCrane(0.0f);
@@ -233,7 +238,7 @@ private:
     }
     void updateCrane(float t) {
         crane_.panDeg = 50.0f * std::sin(kTwoPi * t / 10.0f);
-        crane_.boomPitchDeg = -10.0f + 25.0f * std::sin(kTwoPi * t / 7.0f);
+        crane_.boomPitchDeg = -10.0f + 25.0f * std::sin(kTwoPi * t / 7.0f) - dive_.diverY * 2.0f;
         crane_.headPitchDeg = -crane_.boomPitchDeg * 0.85f + 12.0f * std::sin(kTwoPi * t / 5.0f - 0.5f);
     }
 
@@ -274,6 +279,8 @@ private:
     int bucketPhase_ = 0;
     float bucketTimer_ = 0.0f;
     EasedValue bucketAngleDeg_;
+    KeyframeTrack diveTrack_;
+    DiveKeyframe dive_;
     BezierPath patrolPath_;
     CraneState crane_;
     DroneState drone_;
