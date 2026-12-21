@@ -236,7 +236,6 @@ void drawScenery(const SitePlan& plan) {
         glPopMatrix();
     };
     for (const Bay& b : plan.bays) placeCar(b.car);
-    for (const CarSpot& c : plan.circuitCars) placeCar(c);
 }
 
 void addSceneryColliders(Context& ctx, const SitePlan& plan) {
@@ -253,7 +252,6 @@ void addSceneryColliders(Context& ctx, const SitePlan& plan) {
         addColliderBox(ctx, frameAt(c.position.x, c.position.z, c.yawDegrees), {-l, 0.0f, -w}, {l, 1.5f, w});
     };
     for (const Bay& b : plan.bays) carCollider(b.car);
-    for (const CarSpot& c : plan.circuitCars) carCollider(c);
     for (size_t i = 0; i + 1 < plan.hedgeEdges.size(); i += 2)
         addPlotCollider(ctx, plan.hedgeEdges[i], 0.0f, plan.halfDepth - 2.2f, plan.hedgeEdges[i + 1], kHedgeHeight, plan.halfDepth - 1.0f);
 }
