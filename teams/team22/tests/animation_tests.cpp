@@ -74,7 +74,17 @@ void route() {
     }
     assert(washSamples>=1199 && washSamples<=1201 && queueSamples>=298 && queueSamples<=302);
     assert(freeSamples>1000 && minSpeed>2.85f && maxSpeed<3.15f);
+    // Baseline: advance each cubic's parameter uniformly, allotting equal
+    // time per piece while keeping the same total length / target speed.
+    const float secondsPerPiece=r.length()/RoutePath::speedMetersPerSecond/RoutePath::pieces;
+    float baselineMin=100.f, baselineMax=0.f;
+    for (const auto& cubic : c) for (int i=0;i<=1000;++i) {
+        const float v=glm::length(tangent(cubic,float(i)/1000.f))/secondsPerPiece;
+        baselineMin=std::min(baselineMin,v); baselineMax=std::max(baselineMax,v);
+    }
+    assert(baselineMax-baselineMin>maxSpeed-minSpeed);
     std::cout<<"route "<<r.length()<<" m; free speed "<<minSpeed<<".."<<maxSpeed<<" m/s\n";
+    std::cout<<"uniform-parameter baseline "<<baselineMin<<".."<<baselineMax<<" m/s\n";
 }
 
 void shutter() {
