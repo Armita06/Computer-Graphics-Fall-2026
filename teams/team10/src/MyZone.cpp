@@ -46,6 +46,8 @@ constexpr Color3 kPineGreen{0.09f, 0.30f, 0.12f};
 constexpr Color3 kCypressGreen{0.07f, 0.24f, 0.10f};
 constexpr Color3 kTrunkBrown{0.32f, 0.20f, 0.10f};
 constexpr Color3 kMetalDark{0.24f, 0.27f, 0.30f};
+constexpr Color3 kWaterBlue{0.22f, 0.64f, 0.90f};
+constexpr Color3 kWaterLight{0.58f, 0.86f, 0.98f};
 
 // Phase 2 right-side animation constants
 constexpr float kEaseDurationSec = 1.4f;
@@ -57,6 +59,10 @@ constexpr int kSparkCount = 140;
 // Phase 2 left-side animation constants
 constexpr float kLeftCoffeeBotSpeedSegPerSec = 0.11f;
 constexpr float kLeftTrashBinSpeedSegPerSec = 0.10f;
+constexpr float kFountainX = -27.5f;
+constexpr float kFountainZ = -5.0f;
+constexpr float kFountainJetPeriodSec = 2.8f;
+constexpr int kFountainDropCount = 110;
 
 struct DoorSpec {
     float x;
@@ -666,11 +672,7 @@ struct RightPhase2State {
     }
 };
 
-// ==================== Phase 2 Left-Side Additions (CoffeeBot & TrashBin Only) ====================
-// Blue path: CoffeeBot starts at Cafe 2 counter (-32.5, -30.0), exits through Left Cafe 2 door
-// (-22.5, -30.0), stays in the open left yard (x in [-19.5, -6.5], z in [-15.5, 15.5]),
-// enters through Left Cafe 1 door (-22.5, +30.0), and returns along the outer lawn without
-// crossing any wall segments.
+// ==================== Phase 2 Left-Side Additions (CoffeeBot, TrashBin & Garden Fountain) ====================
 std::vector<CubicBezierSeg> makeLeftCoffeeBotDoorLoop() {
     const float y = 0.12f;
     CubicBezierSeg s0{
@@ -712,9 +714,6 @@ std::vector<CubicBezierSeg> makeLeftCoffeeBotDoorLoop() {
     return {s0, s1, s2, s3, s4, s5};
 }
 
-// Red path: TrashBin mover loops cleanly inside the open left yard (x in [-19.5, -8.0],
-// z in [-15.0, +15.0]) and approaches the two doorways (-22.5, -30.0) and (-22.5, +30.0)
-// via the open z in [-16.0, +16.0] corridor without clipping solid walls.
 std::vector<CubicBezierSeg> makeLeftTrashBinDoorLoop() {
     const float y = 0.08f;
     CubicBezierSeg s0{
@@ -745,11 +744,36 @@ std::vector<CubicBezierSeg> makeLeftTrashBinDoorLoop() {
 }
 
 struct LeftPhase2State {
+    float elapsedTime{0.0f};
+    float jetHeightScale{0.80f};
+
     std::vector<CubicBezierSeg> coffeeBotPath;
     float coffeeBotU{0.0f};
 
     std::vector<CubicBezierSeg> trashBinPath;
     float trashBinU{0.0f};
+
+    struct WaterDrop {
+        glm::vec3 pos{kFountainX, 1.62f, kFountainZ};
+        glm::vec3 vel{0.0f, 3.0f, 0.0f};
+        float age{0.0f};
+        float maxAge{1.3f};
+        float size{0.10f};
+    };
+    std::vector<WaterDrop> drops;
+    uint32_t rng{773311u};
+
+    void respawnDrop(WaterDrop& d) {
+        const float theta = randFloat(rng, 0.0f, 2.0f * kPi);
+        const float radial = randFloat(rng, 0.45f, 1.65f);
+        const float surge = 0.72f + 0.52f * jetHeightScale;
+        d.pos =
+            glm::vec3(kFountainX + randFloat(rng, -0.18f, 0.18f), 1.60f, kFountainZ + randFloat(rng, -0.18f, 0.18f));
+        d.vel = glm::vec3(std::cos(theta) * radial, randFloat(rng, 2.8f, 4.4f) * surge, std::sin(theta) * radial);
+        d.age = 0.0f;
+        d.maxAge = randFloat(rng, 0.85f, 1.45f);
+        d.size = randFloat(rng, 0.08f, 0.14f);
+    }
 
     void initPaths() {
         coffeeBotPath = makeLeftCoffeeBotDoorLoop();
@@ -757,12 +781,26 @@ struct LeftPhase2State {
     }
 
     void reset() {
+        elapsedTime = 0.0f;
+        jetHeightScale = 0.80f;
         coffeeBotU = 0.0f;
         trashBinU = 0.0f;
+        rng = 773311u;
+        drops.assign(kFountainDropCount, WaterDrop{});
+        for (auto& d : drops) {
+            respawnDrop(d);
+            d.age = randFloat(rng, 0.0f, d.maxAge);
+        }
     }
 
     void update(float dt) {
         if (dt <= 0.0f) return;
+        elapsedTime += dt;
+
+        // Smooth eased oscillation for fountain jet pulse
+        const float phase = std::fmod(elapsedTime, kFountainJetPeriodSec) / kFountainJetPeriodSec;
+        const float tri = (phase < 0.5f) ? (phase * 2.0f) : ((1.0f - phase) * 2.0f);
+        jetHeightScale = 0.65f + 0.60f * easeInOutCubicSmooth(tri);
 
         if (!coffeeBotPath.empty()) {
             coffeeBotU =
@@ -773,8 +811,52 @@ struct LeftPhase2State {
             trashBinU =
                 std::fmod(trashBinU + kLeftTrashBinSpeedSegPerSec * dt, static_cast<float>(trashBinPath.size()));
         }
+
+        // Euler integration for fountain water droplets
+        const glm::vec3 gravity(0.0f, -6.0f, 0.0f);
+        const glm::vec3 wind(0.24f, 0.0f, -0.15f);
+        constexpr float kDrag = 0.28f;
+        for (auto& d : drops) {
+            d.age += dt;
+            if (d.age >= d.maxAge || d.pos.y < 0.56f) {
+                respawnDrop(d);
+                continue;
+            }
+            const glm::vec3 accel = gravity + wind - kDrag * d.vel;
+            d.vel += accel * dt;
+            d.pos += d.vel * dt;
+        }
     }
 };
+
+void drawLeftFountain(const LeftPhase2State& st) {
+    // Stepped stone plinth & wood rim around a medium-sized garden basin (4.6m x 4.6m)
+    drawBox(kFountainX, kGroundY + 0.05f, kFountainZ, 5.10f, 0.10f, 5.10f, kStonePathColor);
+    drawBox(kFountainX, kGroundY + 0.28f, kFountainZ, 4.60f, 0.46f, 4.60f, kStonePathColor);
+    drawBox(kFountainX, kGroundY + 0.54f, kFountainZ, 4.72f, 0.08f, 4.72f, kCafe2Wood);
+
+    // Water surface & animated ripple ring
+    drawBox(kFountainX, kGroundY + 0.50f, kFountainZ, 4.02f, 0.08f, 4.02f, kWaterBlue);
+    const float rippleSpan = 1.35f + 0.95f * st.jetHeightScale;
+    drawBox(kFountainX, kGroundY + 0.545f, kFountainZ, rippleSpan, 0.02f, rippleSpan, kWaterLight);
+
+    // Two-tier carved center column and bowl
+    drawCylinder(kFountainX, kGroundY + 0.52f, kFountainZ, 0.52f, 0.45f, 14, kStonePathColor);
+    drawCylinder(kFountainX, kGroundY + 0.97f, kFountainZ, 1.05f, 0.14f, 14, kStonePathColor);
+    drawCylinder(kFountainX, kGroundY + 1.06f, kFountainZ, 0.88f, 0.06f, 14, kWaterBlue);
+    drawCylinder(kFountainX, kGroundY + 1.11f, kFountainZ, 0.26f, 0.48f, 12, kMetalDark);
+
+    // Eased central water spout column
+    const float jetH = 0.58f * st.jetHeightScale;
+    drawCylinder(kFountainX, kGroundY + 1.59f, kFountainZ, 0.13f, jetH, 10, kWaterLight);
+
+    // Euler-integrated water droplets
+    for (const auto& d : st.drops) {
+        const float life = std::clamp(d.age / d.maxAge, 0.0f, 1.0f);
+        const float sz = d.size * (1.0f - 0.30f * life);
+        drawBox(d.pos.x, d.pos.y, d.pos.z, sz, sz * 1.30f, sz, {0.42f, 0.80f, 0.99f});
+    }
+}
 
 void drawBezierCurveDebug(const std::vector<CubicBezierSeg>& path, Color3 curveCol) {
     glLineWidth(2.5f);
@@ -1107,6 +1189,7 @@ public:
         drawRightCafeCarts(rightAnim_);
         drawRightCampfireSparks(rightAnim_);
 
+        drawLeftFountain(leftAnim_);
         drawLeftCoffeeBot(leftAnim_, rightAnim_.showPathDebug);
         drawLeftTrashBin(leftAnim_, rightAnim_.showPathDebug);
     }
@@ -1230,6 +1313,7 @@ private:
         if (x > -39.0f && x < -13.5f && z > -45.5f && z < -14.5f) return false;
         if (z > -32.0f && z < -28.0f) return false;
         if (x > -17.0f && x < -8.0f && z > -6.8f && z < 6.5f) return false;
+        if (std::hypot(x - kFountainX, z - kFountainZ) < 4.4f + margin) return false;
 
         const float clearance = isFlower ? 2.6f : 2.1f;
         if (minDistToLeftPaths(x, z) < clearance) return false;
@@ -1457,6 +1541,7 @@ private:
 
     void registerColliders() {
         colliders_.clear();
+        addBoxCollider(kFountainX, 0.0f, kFountainZ, 5.20f, 2.30f, 5.20f);
         for (const auto& tree : rightTrees_) {
             addBoxCollider(tree.x, 0.0f, tree.z, 0.90f * tree.scale, 2.2f, 0.90f * tree.scale);
         }
