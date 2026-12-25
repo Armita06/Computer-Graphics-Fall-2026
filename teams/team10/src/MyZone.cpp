@@ -56,7 +56,9 @@ constexpr float kDoorTargetDeg = 90.0f;
 constexpr float kLanternPeriodSec = 3.0f;
 constexpr float kPathSpeedSegPerSec = 0.12f;
 constexpr int kSparkCount = 100;
-
+constexpr float kSignPeriodSec = 4.0f;
+constexpr float kSignAmpDeg = 14.0f;
+constexpr std::array<float, 1> kSignPhases{{0.0f}};
 // Phase 2 left-side animation constants
 constexpr float kLeftCoffeeBotSpeedSegPerSec = 0.14f;
 constexpr float kLeftTrashBinSpeedMps = 2.5f;  // Constant speed in m/s
@@ -302,6 +304,26 @@ void drawText3x5FacingPlusX(const char* text, float x, float topY, float startZ,
     }
 }
 
+void drawOpenOnHangingSignMinusX(float topY, float startZ, Color3 textCol) {
+    // Matches drawText3x5FacingMinusX (+Z advance, +col * px) so "OPEN" isn't mirrored.
+    const float px = 0.085f;
+    const float depth = 0.025f;
+    const float x = -0.054f;
+    float cursorZ = startZ;
+    for (const char* p = "OPEN"; *p != '\0'; ++p) {
+        const uint16_t mask = glyph3x5(*p);
+        for (int r = 0; r < 5; ++r) {
+            for (int col = 0; col < 3; ++col) {
+                const int bit = (4 - r) * 3 + (2 - col);
+                if ((mask >> bit) & 1) {
+                    drawBox(x, topY - r * px, cursorZ + col * px, depth, px * 0.88f, px * 0.88f, textCol);
+                }
+            }
+        }
+        cursorZ += px * 4.0f;
+    }
+}
+
 void drawText3x5FacingMinusX(const char* text, float x, float topY, float startZ, float px, float depth, Color3 c) {
     float cursorZ = startZ;
     for (const char* p = text; *p != '\0'; ++p) {
@@ -321,8 +343,8 @@ void drawText3x5FacingMinusX(const char* text, float x, float topY, float startZ
 }
 
 void drawParquetFloor(float minX, float maxX, float minZ, float maxZ, float y) {
-    const float plankW = 6.0f;
-    const float plankL = 8.0f;
+    const float plankW = 7.5f;
+    const float plankL = 14.0f;
     int ix = 0;
     for (float x = minX; x < maxX - 0.01f; x += plankW, ++ix) {
         float w = std::min(plankW, maxX - x);
@@ -653,7 +675,7 @@ struct RightPhase2State {
 
     float elapsedTime{0.0f};
     float lanternSwingAngle{0.0f};
-
+    std::array<float, 1> signAngles{};
     std::array<CafeCartRoute, 3> carts{};
     bool showPathDebug{true};
     float mastYawAngle{0.0f};
@@ -708,6 +730,7 @@ struct RightPhase2State {
             sp.age = randFloat(rng, 0.0f, sp.maxAge);
         }
         mastYawAngle = 0.0f;
+        signAngles.fill(0.0f);
     }
 
     void toggleNearestDoor(const glm::vec3& pos) {
@@ -758,6 +781,9 @@ struct RightPhase2State {
             const glm::vec3 accel = gravity + wind - kDrag * sp.vel;
             sp.vel += accel * dt;
             sp.pos += sp.vel * dt;
+        }
+        for (size_t i = 0; i < signAngles.size(); ++i) {
+            signAngles[i] = kSignAmpDeg * std::sin((2.0f * kPi * elapsedTime) / kSignPeriodSec + kSignPhases[i]);
         }
     }
 };
@@ -1160,6 +1186,27 @@ void drawRoastedBeansLantern(float mastYawDeg, float swingAngleDeg) {
     glPopMatrix();
 }
 
+void drawPeriodicHangingSigns(const RightPhase2State& st) {
+    struct SignSpec {
+        float x, y, z;
+        Color3 col;
+    };
+    const std::array<SignSpec, 1> signs{{
+        {21.8f, 2.75f, -6.0f, kDarkGreen},  // Campfire Cafe only
+    }};
+
+    for (size_t i = 0; i < signs.size(); ++i) {
+        const auto& s = signs[i];
+        glPushMatrix();
+        // Hinge pivot at top edge of sign
+        glTranslatef(s.x, s.y, s.z);
+        glRotatef(st.signAngles[i], 0.0f, 0.0f, 1.0f);
+        drawBox(0.0f, -0.35f, 0.0f, 0.08f, 0.65f, 1.55f, s.col);
+        drawOpenOnHangingSignMinusX(-0.18f, -0.64f, kDarkCream);
+        glPopMatrix();
+    }
+}
+
 void drawRightCafeCarts(const RightPhase2State& st) {
     if (st.showPathDebug) {
         glLineWidth(2.5f);
@@ -1295,6 +1342,7 @@ public:
         }
 
         drawRoastedBeansLantern(rightAnim_.mastYawAngle, rightAnim_.lanternSwingAngle);
+        drawPeriodicHangingSigns(rightAnim_);
         drawRightCafeCarts(rightAnim_);
         drawRightCampfireSparks(rightAnim_);
 
