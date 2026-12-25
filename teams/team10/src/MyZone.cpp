@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <iterator>
 #include <limits>
 #include <vector>
 
@@ -58,7 +59,8 @@ constexpr int kSparkCount = 100;
 
 // Phase 2 left-side animation constants
 constexpr float kLeftCoffeeBotSpeedSegPerSec = 0.14f;
-constexpr float kLeftTrashBinSpeedSegPerSec = 0.10f;
+constexpr float kLeftTrashBinSpeedMps = 2.5f;  // Constant speed in m/s
+constexpr int kTrashBinArcSamplesPerSeg = 64;
 constexpr float kFountainX = -27.5f;
 constexpr float kFountainZ = -5.0f;
 constexpr float kFountainJetPeriodSec = 2.8f;
@@ -486,6 +488,64 @@ glm::vec3 evalBezierTangent(const CubicBezierSeg& s, float t) {
     return 3.0f * u * u * (s.p1 - s.p0) + 6.0f * u * t * (s.p2 - s.p1) + 3.0f * t * t * (s.p3 - s.p2);
 }
 
+struct ArcLengthPath {
+    std::vector<CubicBezierSeg> segs;
+    std::vector<float> arcLengths;
+    int samplesPerSeg{64};
+    float totalLength{0.0f};
+
+    void build(const std::vector<CubicBezierSeg>& inSegs, int samples = 64) {
+        segs = inSegs;
+        samplesPerSeg = std::max(1, samples);
+        arcLengths.clear();
+        totalLength = 0.0f;
+        if (segs.empty()) return;
+
+        const int totalSamples = static_cast<int>(segs.size()) * samplesPerSeg;
+        arcLengths.reserve(static_cast<size_t>(totalSamples) + 1);
+        arcLengths.push_back(0.0f);
+
+        glm::vec3 prev = evalBezierPoint(segs[0], 0.0f);
+        for (size_t s = 0; s < segs.size(); ++s) {
+            for (int i = 1; i <= samplesPerSeg; ++i) {
+                const float t = static_cast<float>(i) / static_cast<float>(samplesPerSeg);
+                const glm::vec3 cur = evalBezierPoint(segs[s], t);
+                totalLength += glm::length(cur - prev);
+                arcLengths.push_back(totalLength);
+                prev = cur;
+            }
+        }
+    }
+
+    void sampleAtDistance(float s, int& outSegIdx, float& outLocalT) const {
+        if (segs.empty() || totalLength <= 0.0f || arcLengths.size() < 2) {
+            outSegIdx = 0;
+            outLocalT = 0.0f;
+            return;
+        }
+        s = std::fmod(std::max(0.0f, s), totalLength);
+        auto it = std::lower_bound(arcLengths.begin(), arcLengths.end(), s);
+        size_t idx = static_cast<size_t>(std::distance(arcLengths.begin(), it));
+        if (idx == 0) {
+            outSegIdx = 0;
+            outLocalT = 0.0f;
+            return;
+        }
+        if (idx >= arcLengths.size()) {
+            outSegIdx = static_cast<int>(segs.size()) - 1;
+            outLocalT = 1.0f;
+            return;
+        }
+        const float l0 = arcLengths[idx - 1];
+        const float l1 = arcLengths[idx];
+        const float frac = (l1 > l0) ? ((s - l0) / (l1 - l0)) : 0.0f;
+        const float globalSample = static_cast<float>(idx - 1) + frac;
+        const float globalT = globalSample / static_cast<float>(samplesPerSeg);
+        outSegIdx = std::min(static_cast<int>(globalT), static_cast<int>(segs.size()) - 1);
+        outLocalT = std::clamp(globalT - static_cast<float>(outSegIdx), 0.0f, 1.0f);
+    }
+};
+
 struct DoorAnim {
     bool open{false};
     float angle{0.0f};
@@ -702,34 +762,28 @@ struct RightPhase2State {
     }
 };
 
-// ==================== Phase 2 Left-Side Additions ====================
-// CoffeeBot climbs the stairs (z = 34.8, x: -12.0 -> -19.8), turns at top landing,
-// descends back, and turns cleanly ON THE GROUND (y = 0.08f) without going underground.
+// ==================== Phase 2 Left-Side Additions (Constant Speed m/s for TrashBin) ====================
 std::vector<CubicBezierSeg> makeLeftCoffeeBotDoorLoop() {
     const float yGround = 0.08f;
     const float yHigh = 3.30f;
     const float zStair = 34.8f;
     const float zReturn = 35.4f;
 
-    // Seg 0: Climb stairs from ground (-12.0, yGround, 34.8) to top (-19.8, yHigh, 34.8)
     const glm::vec3 p0{-12.0f, yGround, zStair};
     const glm::vec3 p1{-14.6f, 1.15f, zStair};
     const glm::vec3 p2{-17.2f, 2.22f, zStair};
     const glm::vec3 p3{-19.8f, yHigh, zStair};
 
-    // Seg 1: Smooth turnaround at top landing (C1 at p3: q1 = 2*p3 - p2)
     const glm::vec3 q0 = p3;
     const glm::vec3 q1 = 2.0f * p3 - p2;
     const glm::vec3 q2{-20.4f, yHigh, zReturn};
     const glm::vec3 q3{-19.8f, yHigh, zReturn};
 
-    // Seg 2: Descend stairs back to ground (C1 at q3: r1 = 2*q3 - q2)
     const glm::vec3 r0 = q3;
     const glm::vec3 r1 = 2.0f * q3 - q2;
     const glm::vec3 r2{-14.6f, 1.15f, zReturn};
     const glm::vec3 r3{-12.0f, yGround, zReturn};
 
-    // Seg 3: Turn on the ground at yGround (avoiding negative y from 2*r3 - r2)
     const glm::vec3 s0 = r3;
     const glm::vec3 s1{-11.2f, yGround, 35.1f};
     const glm::vec3 s2{-11.2f, yGround, 34.8f};
@@ -743,8 +797,6 @@ std::vector<CubicBezierSeg> makeLeftCoffeeBotDoorLoop() {
     };
 }
 
-// TrashBin moves in a closed C1 4-segment cubic Bezier circle around the seating pavilion
-// between the two cafes (center = (-12.5, 0.08, 0.0), radius = 6.2m, circumference ~ 38.96m).
 std::vector<CubicBezierSeg> makeLeftTrashBinDoorLoop() {
     const float y = 0.08f;
     const float cx = -12.5f;
@@ -796,7 +848,8 @@ struct LeftPhase2State {
     float coffeeBotU{0.0f};
 
     std::vector<CubicBezierSeg> trashBinPath;
-    float trashBinU{0.0f};
+    ArcLengthPath trashBinArc;
+    float trashBinDistMeters{0.0f};
 
     struct WaterDrop {
         glm::vec3 pos{kFountainX, 1.62f, kFountainZ};
@@ -823,13 +876,14 @@ struct LeftPhase2State {
     void initPaths() {
         coffeeBotPath = makeLeftCoffeeBotDoorLoop();
         trashBinPath = makeLeftTrashBinDoorLoop();
+        trashBinArc.build(trashBinPath, kTrashBinArcSamplesPerSeg);
     }
 
     void reset() {
         elapsedTime = 0.0f;
         jetHeightScale = 0.80f;
         coffeeBotU = 0.0f;
-        trashBinU = 0.0f;
+        trashBinDistMeters = 0.0f;
         rng = 773311u;
         drops.assign(kFountainDropCount, WaterDrop{});
         for (auto& d : drops) {
@@ -851,9 +905,8 @@ struct LeftPhase2State {
                 std::fmod(coffeeBotU + kLeftCoffeeBotSpeedSegPerSec * dt, static_cast<float>(coffeeBotPath.size()));
         }
 
-        if (!trashBinPath.empty()) {
-            trashBinU =
-                std::fmod(trashBinU + kLeftTrashBinSpeedSegPerSec * dt, static_cast<float>(trashBinPath.size()));
+        if (trashBinArc.totalLength > 0.0f) {
+            trashBinDistMeters = std::fmod(trashBinDistMeters + kLeftTrashBinSpeedMps * dt, trashBinArc.totalLength);
         }
 
         const glm::vec3 gravity(0.0f, -6.0f, 0.0f);
@@ -953,8 +1006,10 @@ void drawLeftTrashBin(const LeftPhase2State& st, bool showPathDebug) {
         drawBezierCurveDebug(st.trashBinPath, {0.90f, 0.18f, 0.18f});
     }
 
-    const int segIdx = std::min(static_cast<int>(st.trashBinU), static_cast<int>(st.trashBinPath.size()) - 1);
-    const float localT = st.trashBinU - static_cast<float>(segIdx);
+    int segIdx = 0;
+    float localT = 0.0f;
+    st.trashBinArc.sampleAtDistance(st.trashBinDistMeters, segIdx, localT);
+
     const glm::vec3 pos = evalBezierPoint(st.trashBinPath[segIdx], localT);
     const glm::vec3 tan = evalBezierTangent(st.trashBinPath[segIdx], localT);
     const float yawDeg = std::atan2(tan.x, tan.z) * (180.0f / kPi);
