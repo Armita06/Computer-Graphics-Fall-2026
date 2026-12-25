@@ -54,11 +54,10 @@ constexpr float kEaseDurationSec = 1.4f;
 constexpr float kDoorTargetDeg = 90.0f;
 constexpr float kLanternPeriodSec = 3.0f;
 constexpr float kPathSpeedSegPerSec = 0.12f;
-// 1. Sparks
 constexpr int kSparkCount = 100;
 
 // Phase 2 left-side animation constants
-constexpr float kLeftCoffeeBotSpeedSegPerSec = 0.11f;
+constexpr float kLeftCoffeeBotSpeedSegPerSec = 0.14f;
 constexpr float kLeftTrashBinSpeedSegPerSec = 0.10f;
 constexpr float kFountainX = -27.5f;
 constexpr float kFountainZ = -5.0f;
@@ -319,7 +318,6 @@ void drawText3x5FacingMinusX(const char* text, float x, float topY, float startZ
     }
 }
 
-// 2. Parquet floor (larger planks)
 void drawParquetFloor(float minX, float maxX, float minZ, float maxZ, float y) {
     const float plankW = 6.0f;
     const float plankL = 8.0f;
@@ -390,9 +388,9 @@ void drawCafeTable(Color3 topCol) {
 }
 
 void rotateAroundPoint(float px, float py, float pz, float angleDeg, float ax, float ay, float az) {
-    glTranslatef(px, py, pz);         // T(p): translate pivot point p to origin
-    glRotatef(angleDeg, ax, ay, az);  // R: rotate around axis
-    glTranslatef(-px, -py, -pz);      // T(-p): translate pivot point p back
+    glTranslatef(px, py, pz);
+    glRotatef(angleDeg, ax, ay, az);
+    glTranslatef(-px, -py, -pz);
 }
 
 void drawTableAndChairs(float cx, float y, float cz, Color3 tableTop, Color3 seatColor, Color3 backrestColor) {
@@ -427,7 +425,6 @@ void drawBench(float cx, float y, float cz, float length, bool alongZ, bool face
     }
 }
 
-// 3. Trees (fewer segments)
 void drawPineTree(float x, float z, float scale) {
     drawCylinder(x, kGroundY, z, 0.28f * scale, 2.2f * scale, 5, kTrunkBrown);
     drawCone(x, kGroundY + 1.8f * scale, z, 1.8f * scale, 2.8f * scale, 5, kPineGreen);
@@ -526,11 +523,6 @@ struct CafeCartRoute {
     Color3 accentColor{kCrimson};
 };
 
-// Starts at counter (x = 33.5, z = centerZ), moves along the counter corridor (x = 31.8),
-// exits straight through the -z slit (x = 29.8, z = centerZ - 11.0), stays in the clear
-// outer lane (x = 18.8) between tables/props, and re-enters straight through the +z slit
-// (x = 29.8, z = centerZ + 11.0) back to the counter.
-
 glm::vec3 clampLoopPointZ(const glm::vec3& p, float minZ = -48.0f, float maxZ = 48.0f) {
     glm::vec3 out = p;
     out.z = std::clamp(out.z, minZ, maxZ);
@@ -539,8 +531,8 @@ glm::vec3 clampLoopPointZ(const glm::vec3& p, float minZ = -48.0f, float maxZ = 
 
 std::vector<CubicBezierSeg> makeCafeCounterLoop(float centerZ) {
     const float y = 0.12f;
-    const float behindCounterX = 35.2f;  // Between counter back (34.225) and back wall (36.5)
-    const float slitX = 29.8f;           // Exact center of the 2.70m -z/+z side wall slits
+    const float behindCounterX = 35.2f;
+    const float slitX = 29.8f;
     const bool isCampfire = (std::abs(centerZ) < 0.5f);
 
     const float midTableX = isCampfire ? 11.0f : 11.2f;
@@ -558,16 +550,13 @@ std::vector<CubicBezierSeg> makeCafeCounterLoop(float centerZ) {
     const glm::vec3 pLanePlus{midTableX, y, centerZ + 9.0f};
     const glm::vec3 pSlitPlus{slitX, y, zPlusSlit};
 
-    // Segment 0: straight back behind counter (clear of z = centerZ - 3.5),
-    // then curve smoothly out through the -z slit (x = 29.8)
     CubicBezierSeg s0{
         pBack,
-        {behindCounterX, y, centerZ - 7.0f},  // stays at x = 35.2 until past the counter
-        {slitX + 3.2f, y, centerZ - 8.5f},    // clears the -z corner of the counter
+        {behindCounterX, y, centerZ - 7.0f},
+        {slitX + 3.2f, y, centerZ - 8.5f},
         pSlitMinus,
     };
 
-    // Segment 1: -z slit -> swing wide around cafe into the lane between table rows
     CubicBezierSeg s1{
         s0.p3,
         2.0f * s0.p3 - s0.p2,
@@ -575,7 +564,6 @@ std::vector<CubicBezierSeg> makeCafeCounterLoop(float centerZ) {
         pLaneMinus,
     };
 
-    // Segment 2: straight down the lane between row 1 (8.3) and row 2 (14.1)
     CubicBezierSeg s2{
         s1.p3,
         2.0f * s1.p3 - s1.p2,
@@ -583,7 +571,6 @@ std::vector<CubicBezierSeg> makeCafeCounterLoop(float centerZ) {
         pLanePlus,
     };
 
-    // Segment 3: lane -> in through +z slit (symmetric mirror of s1)
     CubicBezierSeg s3{
         pLanePlus,
         {midTableX, y, zOuterMax},
@@ -591,11 +578,10 @@ std::vector<CubicBezierSeg> makeCafeCounterLoop(float centerZ) {
         pSlitPlus,
     };
 
-    // Segment 4: +z slit -> curve in past the counter corner, then straight behind counter
     CubicBezierSeg s4{
         pSlitPlus,
-        {slitX + 3.2f, y, centerZ + 8.5f},    // symmetric mirror of s0.p2
-        {behindCounterX, y, centerZ + 7.0f},  // symmetric mirror of s0.p1
+        {slitX + 3.2f, y, centerZ + 8.5f},
+        {behindCounterX, y, centerZ + 7.0f},
         pBack,
     };
 
@@ -605,7 +591,6 @@ std::vector<CubicBezierSeg> makeCafeCounterLoop(float centerZ) {
 struct RightPhase2State {
     std::array<DoorAnim, 6> doors{};
 
-    // Time-driven eased hanging lantern swing (-24..+24 deg around hook pivot)
     float elapsedTime{0.0f};
     float lanternSwingAngle{0.0f};
 
@@ -694,8 +679,7 @@ struct RightPhase2State {
         const float tri = (phase < 0.5f) ? (phase * 2.0f) : ((1.0f - phase) * 2.0f);
         lanternSwingAngle = -24.0f + 48.0f * easeInOutCubicSmooth(tri);
 
-        // Inside update(float dt):
-        mastYawAngle = -20.0f + 40.0f * easeInOutCubicSmooth(tri);  // 40° sweep
+        mastYawAngle = -20.0f + 40.0f * easeInOutCubicSmooth(tri);
         for (auto& cart : carts) {
             if (!cart.path.empty()) {
                 cart.pathU = std::fmod(cart.pathU + kPathSpeedSegPerSec * dt, static_cast<float>(cart.path.size()));
@@ -718,74 +702,89 @@ struct RightPhase2State {
     }
 };
 
-// ==================== Phase 2 Left-Side Additions (CoffeeBot, TrashBin & Garden Fountain) ====================
+// ==================== Phase 2 Left-Side Additions ====================
+// CoffeeBot climbs the stairs (z = 34.8, x: -12.0 -> -19.8), turns at top landing,
+// descends back, and turns cleanly ON THE GROUND (y = 0.08f) without going underground.
 std::vector<CubicBezierSeg> makeLeftCoffeeBotDoorLoop() {
-    const float y = 0.12f;
-    CubicBezierSeg s0{
-        {-32.5f, y, -30.0f},
-        {-27.5f, y, -30.0f},
-        {-22.5f, y, -30.0f},  // passes cleanly through Left Cafe 2 doorway
-        {-18.5f, y, -15.5f},
+    const float yGround = 0.08f;
+    const float yHigh = 3.30f;
+    const float zStair = 34.8f;
+    const float zReturn = 35.4f;
+
+    // Seg 0: Climb stairs from ground (-12.0, yGround, 34.8) to top (-19.8, yHigh, 34.8)
+    const glm::vec3 p0{-12.0f, yGround, zStair};
+    const glm::vec3 p1{-14.6f, 1.15f, zStair};
+    const glm::vec3 p2{-17.2f, 2.22f, zStair};
+    const glm::vec3 p3{-19.8f, yHigh, zStair};
+
+    // Seg 1: Smooth turnaround at top landing (C1 at p3: q1 = 2*p3 - p2)
+    const glm::vec3 q0 = p3;
+    const glm::vec3 q1 = 2.0f * p3 - p2;
+    const glm::vec3 q2{-20.4f, yHigh, zReturn};
+    const glm::vec3 q3{-19.8f, yHigh, zReturn};
+
+    // Seg 2: Descend stairs back to ground (C1 at q3: r1 = 2*q3 - q2)
+    const glm::vec3 r0 = q3;
+    const glm::vec3 r1 = 2.0f * q3 - q2;
+    const glm::vec3 r2{-14.6f, 1.15f, zReturn};
+    const glm::vec3 r3{-12.0f, yGround, zReturn};
+
+    // Seg 3: Turn on the ground at yGround (avoiding negative y from 2*r3 - r2)
+    const glm::vec3 s0 = r3;
+    const glm::vec3 s1{-11.2f, yGround, 35.1f};
+    const glm::vec3 s2{-11.2f, yGround, 34.8f};
+    const glm::vec3 s3 = p0;
+
+    return {
+        {p0, p1, p2, p3},
+        {q0, q1, q2, q3},
+        {r0, r1, r2, r3},
+        {s0, s1, s2, s3},
     };
-    CubicBezierSeg s1{
-        s0.p3,
-        2.0f * s0.p3 - s0.p2,
-        {-8.5f, y, -13.5f},
-        {-7.2f, y, 0.0f},
-    };
-    CubicBezierSeg s2{
-        s1.p3,
-        2.0f * s1.p3 - s1.p2,
-        {-8.5f, y, 14.5f},
-        {-18.5f, y, 15.5f},
-    };
-    CubicBezierSeg s3{
-        s2.p3,
-        2.0f * s2.p3 - s2.p2,
-        {-20.5f, y, 23.0f},
-        {-22.5f, y, 30.0f},  // passes cleanly through Left Cafe 1 doorway
-    };
-    CubicBezierSeg s4{
-        s3.p3,
-        2.0f * s3.p3 - s3.p2,
-        {-11.5f, y, 26.0f},
-        {-6.2f, y, 8.0f},
-    };
-    CubicBezierSeg s5{
-        s4.p3,
-        2.0f * s4.p3 - s4.p2,
-        {-7.5f, y, -24.0f},
-        {-32.5f, y, -30.0f},
-    };
-    return {s0, s1, s2, s3, s4, s5};
 }
 
+// TrashBin moves in a closed C1 4-segment cubic Bezier circle around the seating pavilion
+// between the two cafes (center = (-12.5, 0.08, 0.0), radius = 6.2m, circumference ~ 38.96m).
 std::vector<CubicBezierSeg> makeLeftTrashBinDoorLoop() {
     const float y = 0.08f;
+    const float cx = -12.5f;
+    const float cz = 0.0f;
+    const float r = 6.2f;
+    const float k = 0.55228475f;
+
+    const glm::vec3 ptEast{cx + r, y, cz};
+    const glm::vec3 ptNorth{cx, y, cz - r};
+    const glm::vec3 ptWest{cx - r, y, cz};
+    const glm::vec3 ptSouth{cx, y, cz + r};
+
     CubicBezierSeg s0{
-        {-19.2f, y, -14.5f},
-        {-20.8f, y, -22.5f},
-        {-22.5f, y, -30.0f},  // visits Left Cafe 2 doorway
-        {-16.5f, y, -15.0f},
+        ptEast,
+        {cx + r, y, cz - k * r},
+        {cx + k * r, y, cz - r},
+        ptNorth,
     };
+
     CubicBezierSeg s1{
-        s0.p3,
-        2.0f * s0.p3 - s0.p2,
-        {-9.2f, y, -12.0f},
-        {-9.2f, y, 12.0f},
+        ptNorth,
+        2.0f * ptNorth - s0.p2,
+        {cx - r, y, cz - k * r},
+        ptWest,
     };
+
     CubicBezierSeg s2{
-        s1.p3,
-        2.0f * s1.p3 - s1.p2,
-        {-16.5f, y, 15.0f},
-        {-22.5f, y, 30.0f},  // visits Left Cafe 1 doorway
+        ptWest,
+        2.0f * ptWest - s1.p2,
+        {cx - k * r, y, cz + r},
+        ptSouth,
     };
+
     CubicBezierSeg s3{
-        s2.p3,
-        2.0f * s2.p3 - s2.p2,
-        {-19.5f, y, 14.0f},
-        {-19.2f, y, -14.5f},
+        ptSouth,
+        2.0f * ptSouth - s2.p2,
+        2.0f * ptEast - s0.p1,
+        ptEast,
     };
+
     return {s0, s1, s2, s3};
 }
 
@@ -843,7 +842,6 @@ struct LeftPhase2State {
         if (dt <= 0.0f) return;
         elapsedTime += dt;
 
-        // Smooth eased oscillation for fountain jet pulse
         const float phase = std::fmod(elapsedTime, kFountainJetPeriodSec) / kFountainJetPeriodSec;
         const float tri = (phase < 0.5f) ? (phase * 2.0f) : ((1.0f - phase) * 2.0f);
         jetHeightScale = 0.65f + 0.60f * easeInOutCubicSmooth(tri);
@@ -858,7 +856,6 @@ struct LeftPhase2State {
                 std::fmod(trashBinU + kLeftTrashBinSpeedSegPerSec * dt, static_cast<float>(trashBinPath.size()));
         }
 
-        // Euler integration for fountain water droplets
         const glm::vec3 gravity(0.0f, -6.0f, 0.0f);
         const glm::vec3 wind(0.24f, 0.0f, -0.15f);
         constexpr float kDrag = 0.28f;
@@ -876,27 +873,22 @@ struct LeftPhase2State {
 };
 
 void drawLeftFountain(const LeftPhase2State& st) {
-    // Stepped stone plinth & wood rim around a medium-sized garden basin (4.6m x 4.6m)
     drawBox(kFountainX, kGroundY + 0.05f, kFountainZ, 5.10f, 0.10f, 5.10f, kStonePathColor);
     drawBox(kFountainX, kGroundY + 0.28f, kFountainZ, 4.60f, 0.46f, 4.60f, kStonePathColor);
     drawBox(kFountainX, kGroundY + 0.54f, kFountainZ, 4.72f, 0.08f, 4.72f, kCafe2Wood);
 
-    // Water surface & animated ripple ring
     drawBox(kFountainX, kGroundY + 0.50f, kFountainZ, 4.02f, 0.08f, 4.02f, kWaterBlue);
     const float rippleSpan = 1.35f + 0.95f * st.jetHeightScale;
     drawBox(kFountainX, kGroundY + 0.545f, kFountainZ, rippleSpan, 0.02f, rippleSpan, kWaterLight);
 
-    // Two-tier carved center column and bowl
     drawCylinder(kFountainX, kGroundY + 0.52f, kFountainZ, 0.52f, 0.45f, 14, kStonePathColor);
     drawCylinder(kFountainX, kGroundY + 0.97f, kFountainZ, 1.05f, 0.14f, 14, kStonePathColor);
     drawCylinder(kFountainX, kGroundY + 1.06f, kFountainZ, 0.88f, 0.06f, 14, kWaterBlue);
     drawCylinder(kFountainX, kGroundY + 1.11f, kFountainZ, 0.26f, 0.48f, 12, kMetalDark);
 
-    // Eased central water spout column
     const float jetH = 0.58f * st.jetHeightScale;
     drawCylinder(kFountainX, kGroundY + 1.59f, kFountainZ, 0.13f, jetH, 10, kWaterLight);
 
-    // Euler-integrated water droplets
     for (const auto& d : st.drops) {
         const float life = std::clamp(d.age / d.maxAge, 0.0f, 1.0f);
         const float sz = d.size * (1.0f - 0.30f * life);
@@ -915,6 +907,17 @@ void drawBezierCurveDebug(const std::vector<CubicBezierSeg>& path, Color3 curveC
         }
     }
     glEnd();
+
+    glLineWidth(1.5f);
+    glColor3f(0.95f, 0.85f, 0.15f);
+    for (const auto& seg : path) {
+        glBegin(GL_LINE_STRIP);
+        glVertex3f(seg.p0.x, seg.p0.y + 0.08f, seg.p0.z);
+        glVertex3f(seg.p1.x, seg.p1.y + 0.08f, seg.p1.z);
+        glVertex3f(seg.p2.x, seg.p2.y + 0.08f, seg.p2.z);
+        glVertex3f(seg.p3.x, seg.p3.y + 0.08f, seg.p3.z);
+        glEnd();
+    }
 }
 
 void drawLeftCoffeeBot(const LeftPhase2State& st, bool showPathDebug) {
@@ -971,11 +974,11 @@ void drawRightCafeBuilding(float centerZ, float yawDeg, int cafeStyle, Color3 wa
                            const char* signText) {
     const float minX = 22.5f;
     const float maxX = 36.5f;
-    const float midX = (minX + maxX) * 0.5f;  // 29.5f
-    const float widthX = maxX - minX;         // 14.0f
-    const float halfW = widthX * 0.5f;        // 7.0f
+    const float midX = (minX + maxX) * 0.5f;
+    const float widthX = maxX - minX;
+    const float halfW = widthX * 0.5f;
     const float depthZ = 22.0f;
-    const float halfD = depthZ * 0.5f;  // 11.0f
+    const float halfD = depthZ * 0.5f;
     const float wallH = 4.0f;
 
     glPushMatrix();
@@ -986,12 +989,8 @@ void drawRightCafeBuilding(float centerZ, float yawDeg, int cafeStyle, Color3 wa
     glTranslatef(0.0f, 0.0f, 0.0f);
 
     drawBox(-halfW - 1.35f, 0.03f, 0.0f, 2.7f, 0.06f, depthZ + 1.2f, kStonePathColor);
-
-    // Back (+x) wall
     drawBox(halfW, wallH * 0.5f, 0.0f, 0.26f, wallH, depthZ, wallCol);
 
-    // Both side walls (-z and +z): 2.70m slit centered at local X = +0.30f ([-1.05, +1.65]),
-    // clear of wall segments and flush with top of wall so nothing clips at the top.
     for (float sideSign : {-1.0f, 1.0f}) {
         const float sz = sideSign * halfD;
         drawBox(-4.025f, wallH * 0.5f, sz, 5.95f, wallH, 0.26f, wallCol);
@@ -1082,21 +1081,17 @@ void drawRightCafeBuilding(float centerZ, float yawDeg, int cafeStyle, Color3 wa
 
 void drawRoastedBeansLantern(float mastYawDeg, float swingAngleDeg) {
     glPushMatrix();
-    // On Roasted Beans' porch (-X side), left (-Z) of the front shade
     glTranslatef(21.60f, 0.03f, 20.4f);
     glRotatef(-180.0f, 0.0f, 1.0f, 0.0f);
 
-    // Level 1: Base / Pedestal (world frame)
     drawBox(0.0f, 0.15f, 0.0f, 0.70f, 0.30f, 0.70f, kMetalDark);
 
-    // Level 2: Rotating Mast + Arm (joint 1: ±20° = 40° sweep around Y)
     glPushMatrix();
     glTranslatef(0.0f, 0.30f, 0.0f);
     glRotatef(mastYawDeg, 0.0f, 1.0f, 0.0f);
     drawCylinder(0.0f, 0.0f, 0.0f, 0.10f, 2.90f, 8, kTimber);
     drawBox(0.45f, 2.80f, 0.0f, 1.05f, 0.10f, 0.10f, kMetalDark);
 
-    // Level 3: Swinging Lantern (joint 2: ±24° = 48° sweep around Z)
     glPushMatrix();
     glTranslatef(0.92f, 2.75f, 0.0f);
     glRotatef(swingAngleDeg, 0.0f, 0.0f, 1.0f);
@@ -1338,9 +1333,9 @@ private:
                           float angleDeg, float handleSideX) const {
         const float hingeZ = centerZ - width * 0.5f;
         glPushMatrix();
-        glTranslatef(x, bottomY, hingeZ);        // T(p): move door hinge p to origin
-        glRotatef(-angleDeg, 0.0f, 1.0f, 0.0f);  // R: rotate door leaf around hinge axis
-        glTranslatef(0.0f, 0.0f, 0.0f);          // T(-p): local door leaf already starts at hinge (0,0,0)
+        glTranslatef(x, bottomY, hingeZ);
+        glRotatef(-angleDeg, 0.0f, 1.0f, 0.0f);
+        glTranslatef(0.0f, 0.0f, 0.0f);
         drawBox(0.0f, height * 0.5f, width * 0.5f, 0.10f, height, width, color);
         drawBox(handleSideX, height * 0.48f, width * 0.85f, 0.05f, 0.35f, 0.06f, kDarkCream);
         glPopMatrix();
@@ -1482,13 +1477,12 @@ private:
     bool isClearForRightProp(float x, float z, float margin) const {
         if (x < kRoadHalfW + margin || x > halfW_ - margin) return false;
         if (z < -halfD_ + margin || z > halfD_ - margin) return false;
-        // Keep outdoor props clear of the x = 18.8 cart lane
         if (std::abs(x - 18.8f) < 2.8f) return false;
         return true;
     }
 
     void generateRightSideProps() {
-        const float roadRightEdge = kRoadHalfW;  // +3.5 m
+        const float roadRightEdge = kRoadHalfW;
         const float grassBandWidth = halfW_ - roadRightEdge;
         if (grassBandWidth < 7.0f) return;
 
@@ -1539,7 +1533,6 @@ private:
         if (x < kRoadHalfW + margin || x > halfW_ - margin) return false;
         if (z < -halfD_ + margin || z > halfD_ - margin) return false;
 
-        // Keep trees clear of the x = 11.2 cart lane between the two outdoor table rows
         if (std::abs(x - 11.2f) < 2.2f) return false;
 
         for (float cz : {30.0f, 0.0f, -30.0f}) {
@@ -1665,7 +1658,6 @@ private:
         addBoxCollider(-14.3f, 0.0f, 0.0f, 0.7f, 0.8f, 3.2f);
         addBoxCollider(-10.7f, 0.0f, 0.0f, 0.7f, 0.8f, 3.2f);
         addBoxCollider(-12.5f, 0.0f, 0.0f, 1.1f, 0.75f, 1.1f);
-        addBoxCollider(-9.2f, 0.0f, -5.6f, 0.6f, 0.9f, 0.6f);
 
         for (const auto& p : leftProps_) {
             switch (p.kind) {
@@ -1693,7 +1685,6 @@ private:
         for (float cz : {30.0f, 0.0f, -30.0f}) {
             addBoxCollider(36.5f, 0.0f, cz, 0.35f, 4.0f, 22.0f);
 
-            // Both -z and +z side walls leave a 2.70m slit centered at x = 29.8f
             for (float sideSign : {-1.0f, 1.0f}) {
                 const float sz = cz + sideSign * 11.0f;
                 addBoxCollider(25.475f, 0.0f, sz, 5.95f, 4.0f, 0.35f);
@@ -1917,8 +1908,6 @@ private:
         drawBench(-10.7f, 0.06f, 0.0f, 3.2f, true, true);
         drawCylinder(-12.5f, 0.06f, 0.0f, 0.07f, 0.72f, 6, kTimber);
         drawBox(-12.5f, 0.78f, 0.0f, 1.05f, 0.06f, 1.05f, kDarkCream);
-        drawCylinder(-9.2f, 0.06f, -5.6f, 0.28f, 0.85f, 6, kDarkGreen);
-        drawCylinder(-9.2f, 0.91f, -5.6f, 0.30f, 0.08f, 6, kMetalDark);
     }
 
     void buildLeftSideEnvironment() {
